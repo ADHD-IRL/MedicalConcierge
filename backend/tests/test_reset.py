@@ -2,6 +2,8 @@ import fitz
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import sign_in
+
 from app.config import get_settings
 from app.export.pdf_report import build_archive_pdf
 from app.main import app
@@ -63,7 +65,7 @@ def client(tmp_path, monkeypatch):
                            match_score=100.0, normalization_confidence=1.0)
 
     monkeypatch.setattr(RxNormClient, "find_best_match", fake_match)
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     get_settings.cache_clear()
 
 

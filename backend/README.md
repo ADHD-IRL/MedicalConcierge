@@ -52,9 +52,14 @@ in `docs/ARCHITECTURE.md` section 7 (self-hosted, LAN/VPN-only).
 
 ## Notes
 
-- This is an MVP for the ingestion agents specifically — no interaction
-  checking, diagnosis gap analysis, or authentication yet (see
-  `docs/ARCHITECTURE.md` build order).
+- This is an MVP for the ingestion agents specifically — no diagnosis gap
+  analysis yet (see `docs/ARCHITECTURE.md` build order).
+- **Sign-in:** one household account, created on the first visit. Every
+  `/api` route needs it, and every change must come from the app's own page
+  (same-origin check plus a CSRF token), so a link or form on another website
+  can't alter or erase the record. Rules: `app/auth/guard.py`. Forgot the
+  password: `python -m app.auth reset-password`. Tests sign in through the
+  real flow with `tests/conftest.py::sign_in`.
 - Storage is plain, unencrypted SQLite. Do not put real medical data on a
   shared/multi-user machine with this as-is — see
   `docs/ARCHITECTURE.md` section 5 before any real use.

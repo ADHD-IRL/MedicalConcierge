@@ -50,11 +50,16 @@ Python is the free software this app runs on.
    was rejected, or a model name that needs updating — naming the exact
    line to change in `backend\.env`. If everything is fine you will not notice
    this step.
-4. Your browser opens to the app automatically. A welcome screen explains
-   what the app does, where its information comes from, and how to get the
-   best results — read it once, click **Get started**, and it won't show
-   again. (You can reopen it any time with **How this works** at the top of
-   the page.) That's it.
+4. Your browser opens to the app and asks you to **create your sign-in**:
+   pick a username and a password of at least 10 characters (three or four
+   words you'll remember works well). From then on the app asks for it
+   before showing your record (a browser stays signed in for 14 days), and
+   no website you visit can read or erase it. **Account** at the top of the
+   page changes the password or signs out.
+5. A welcome screen explains what the app does, where its information comes
+   from, and how to get the best results — read it once, click **Get
+   started**, and it won't show again. (You can reopen it any time with
+   **How this works** at the top of the page.) That's it.
 
 A black window stays open in the background — that **is** the app running.
 Leave it open while you use Medical Concierge; close it when you're done.
@@ -189,8 +194,8 @@ hand you better questions, not answers.
 
 Everything stays on your PC — records are stored in a single file:
 `backend\medconcierge.sqlite3` inside the app folder. Copy that file to a
-USB drive or personal backup to back everything up. No account, no cloud
-storage, nothing leaves your machine except:
+USB drive or personal backup to back everything up. No online account, no
+cloud storage, nothing leaves your machine except:
 
 - the document images sent to Anthropic's API for reading, and
 - medicine names sent to the U.S. National Library of Medicine (RxNorm) to
@@ -208,6 +213,8 @@ storage, nothing leaves your machine except:
 | Want to check your setup | Double-click the launcher: it checks the key and models every time it starts, and prints what to fix. |
 | Want to start completely fresh | Click **Start over…** (top-right). A PDF archive of everything is downloaded first, then all data is erased — the wipe only happens after the archive exists. |
 | Windows SmartScreen blocks the launcher | Click **More info → Run anyway** (see note in Step 4). |
+| Forgot your sign-in password | Close the black window. In the app folder, click the address bar, type `cmd` and press Enter, then run `cd backend` and `..\.venv\Scripts\python -m app.auth reset-password`. Your records are not touched. |
+| The sign-in page asks for a setup code | You're creating the sign-in from another device. The code is printed in the black window on the computer running the app. |
 
 ## Updating to a new version
 

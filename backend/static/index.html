@@ -236,6 +236,7 @@
     background: transparent; color: var(--accent); border: 1px solid var(--border);
   }
   .btn.tiny.danger { color: var(--bad); }
+  a.btn { display: inline-block; text-decoration: none; line-height: 1.5; }
   .chip-status { font-size: .7rem; font-weight: 700; border-radius: 6px; padding: .12rem .4rem; }
   .chip-status.active { background: var(--good-soft); color: var(--good); }
   .chip-status.stopped { background: var(--surface-2); color: var(--text-dim); }
@@ -575,7 +576,7 @@
 
     <h3>Your privacy</h3>
     <p class="splash-privacy">
-      Your records live in a single file on this computer &mdash; no account, no cloud, no
+      Your records live in a single file on this computer &mdash; no online account, no cloud, no
       medical database holding your history. Only two things ever leave this machine:
       document images go to Anthropic's API to be read, and drug <em>names only</em> go to
       RxNorm to be identified. <em>Start over</em> saves a complete PDF archive before
@@ -606,6 +607,7 @@
   <div class="spacer"></div>
   <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">Checking&hellip;</span></div>
   <button class="btn tiny" id="helpBtn" title="What this app is, where its information comes from, and how to use it">How this works</button>
+  <a href="/signin.html#account" class="btn tiny" id="accountBtn" title="Change your password or sign out">Account</a>
   <button class="btn tiny danger" id="resetBtn" title="Download a PDF archive of everything, then erase all data">Start over&hellip;</button>
 </header>
 
@@ -770,6 +772,35 @@
 </footer>
 
 <script>
+// --- sign-in and cross-site protection ---
+// Every change this page makes carries the session's security token, which
+// is what lets the server refuse a form or link on some other website. If the
+// sign-in has expired, any call sends you back to the sign-in page.
+(function () {
+  const nativeFetch = window.fetch.bind(window);
+  function csrfToken() {
+    const m = document.cookie.match(/(?:^|;\s*)mc_csrf=([^;]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+  window.fetch = async function (input, init) {
+    init = init || {};
+    const isRequest = typeof Request !== 'undefined' && input instanceof Request;
+    const url = new URL(isRequest ? input.url : String(input), location.href);
+    const method = (init.method || (isRequest ? input.method : 'GET')).toUpperCase();
+    const sameOrigin = url.origin === location.origin;
+    if (sameOrigin && method !== 'GET' && method !== 'HEAD') {
+      const headers = new Headers(init.headers || (isRequest ? input.headers : undefined));
+      headers.set('X-CSRF-Token', csrfToken());
+      init = Object.assign({}, init, { headers: headers });
+    }
+    const res = await nativeFetch(input, init);
+    if (res.status === 401 && sameOrigin && url.pathname.startsWith('/api/')) {
+      location.replace('/signin.html');
+    }
+    return res;
+  };
+})();
+
 let records = [];
 let filter = 'all';
 

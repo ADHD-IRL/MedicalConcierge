@@ -5,6 +5,8 @@ import asyncio
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import sign_in
+
 from app.assistant import engine, guard, retrieval
 from app.assistant.schemas import ActionKind, CitationKind, Role
 from app.config import get_settings
@@ -200,7 +202,7 @@ def client(tmp_path, monkeypatch, fake_model):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "chat.sqlite3"))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     get_settings.cache_clear()
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     get_settings.cache_clear()
 
 

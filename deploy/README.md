@@ -35,6 +35,35 @@ docker compose logs -f app   # confirm it started cleanly
 The app is now reachable at `https://<host>/` over the Tailscale network (or
 your LAN). `docker compose ps` should show both `app` and `proxy` healthy.
 
+## First visit: create the sign-in
+
+The first time you open the app it asks you to create the household sign-in
+(a username and a password of at least 10 characters). Because you're doing
+this from another device, it also asks for a **setup code**, which the app
+prints in its log until the sign-in exists:
+
+```bash
+docker compose logs app | grep "setup code"
+```
+
+The code stops anyone else on the network from creating the account before
+you do. After that, every browser has to sign in, and stays signed in for 14
+days (`SESSION_DAYS` in `backend/.env`).
+
+**Forgot the password?** On the host:
+
+```bash
+docker compose exec app python -m app.auth reset-password
+```
+
+That signs every browser out; your records are untouched.
+
+**Behind a proxy that rewrites the Host header** (Caddy and `tailscale serve`
+keep it, so most setups need nothing): if saving anything fails with
+"Blocked: this request came from another site", add the address you type in
+the browser to `backend/.env`, for example
+`TRUSTED_ORIGINS=https://concierge.your-tailnet.ts.net`.
+
 ## Trusting the internal CA (first run only)
 
 Caddy's `tls internal` directive mints its own self-signed cert, so browsers

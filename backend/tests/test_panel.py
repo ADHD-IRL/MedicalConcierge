@@ -335,11 +335,12 @@ def api_client(tmp_path, monkeypatch, mocked_llm):
 
     from app.config import get_settings
     from app.main import app
+    from tests.conftest import sign_in
 
     monkeypatch.setenv("DB_PATH", str(tmp_path / "panel.sqlite3"))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     get_settings.cache_clear()
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     get_settings.cache_clear()
 
 

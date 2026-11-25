@@ -8,6 +8,8 @@ import anthropic
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import sign_in
+
 from app import preflight
 from app.config import Settings, get_settings
 from app.main import app
@@ -164,7 +166,7 @@ def test_preflight_endpoint(tmp_path, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "")
     get_settings.cache_clear()
 
-    body = TestClient(app).get("/api/preflight").json()
+    body = sign_in(TestClient(app)).get("/api/preflight").json()
     assert body["ok"] is True and body["degraded"] is True
     assert body["checks"][0]["name"] == "API key"
     get_settings.cache_clear()

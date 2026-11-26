@@ -172,6 +172,24 @@ def test_repeated_wrong_passwords_pause_sign_in(db):
     assert _login(client).status_code == 200
 
 
+def test_behind_the_proxy_wrong_passwords_pause_only_that_device(db):
+    """Behind Caddy every request comes from the proxy's address. The app
+    trusts the proxy's forwarded address (FORWARDED_ALLOW_IPS in
+    docker-compose.yml), so one device's wrong guesses don't lock out the
+    others."""
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    proxied = ProxyHeadersMiddleware(app, trusted_hosts="*")
+    sign_in(TestClient(app))
+    guesser = TestClient(proxied, headers={"X-Forwarded-For": "100.64.0.9"})
+    phone = TestClient(proxied, headers={"X-Forwarded-For": "100.64.0.2"})
+
+    for _ in range(guard.LoginThrottle.FREE_TRIES):
+        assert _login(guesser, password="wrong password!").status_code == 401
+    assert _login(guesser).status_code == 429  # that device waits
+    assert _login(phone).status_code == 200    # the others don't
+
+
 def test_wrong_setup_codes_are_throttled_too(db):
     client = TestClient(app)
     for _ in range(guard.LoginThrottle.FREE_TRIES):

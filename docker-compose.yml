@@ -47,6 +47,11 @@ services:
       # The old SQLite file, kept only so `python -m app.storage migrate
       # --from /data/medconcierge.sqlite3` can copy it in. Not used otherwise.
       DB_PATH: /data/medconcierge.sqlite3
+      # Requests arrive through the proxy, so use the address it forwards as
+      # the visitor's. Without this, five wrong passwords from any device
+      # pause sign-in for every device. Safe because only the proxy can
+      # reach the app (no published ports; the internal network only).
+      FORWARDED_ALLOW_IPS: "*"
     secrets:
       - db_password
       - data_key

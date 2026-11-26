@@ -1,6 +1,20 @@
+import hashlib
+import os
+
 import pytest
 
-from app.auth import guard
+# Every test runs with encryption on, as the app does. A fixed test key;
+# never use it for real data.
+TEST_DATA_KEY = "dGVzdC1rZXktbm90LWZvci1yZWFsLWRhdGEtMDAwMDA"
+os.environ.setdefault("DATA_KEY", TEST_DATA_KEY)
+
+from app.auth import guard  # noqa: E402
+from app.storage import db as db_module  # noqa: E402
+from app.storage import schema as schema_module  # noqa: E402
+
+# Set TEST_DATABASE_URL to run the whole suite against Postgres: each test's
+# SQLite path is mapped to its own schema in that database, dropped after.
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
 
 TEST_USERNAME = "household"
 TEST_PASSWORD = "correct horse battery staple"
@@ -25,3 +39,41 @@ def _fresh_login_throttle():
     guard.throttle.reset()
     yield
     guard.throttle.reset()
+
+
+def _schema_for(path: str) -> str:
+    return "t_" + hashlib.sha1(path.encode()).hexdigest()[:16]
+
+
+@pytest.fixture(autouse=True)
+def _database_backend(request):
+    if request.node.get_closest_marker("postgres_only") and not TEST_DATABASE_URL:
+        pytest.skip("needs TEST_DATABASE_URL")
+    if not TEST_DATABASE_URL or request.node.get_closest_marker("sqlite_only"):
+        yield
+        return
+
+    import psycopg
+
+    created: list[str] = []
+
+    def route(target: str) -> str:
+        if db_module.is_postgres(target):
+            return target
+        schema = _schema_for(target)
+        if schema not in created:
+            with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
+                conn.execute(f"CREATE SCHEMA IF NOT EXISTS {schema}")
+            created.append(schema)
+        return f"{TEST_DATABASE_URL}#schema={schema}"
+
+    db_module._test_route = route
+    try:
+        yield
+    finally:
+        db_module._test_route = None
+        db_module.close_pools()
+        schema_module.forget_ready()
+        with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
+            for schema in created:
+                conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

@@ -1,5 +1,6 @@
 """Curated medication/supplement list with append-only history and named
-baselines, in the same SQLite file as the raw records.
+baselines, in the same database as the raw records. Every payload is sealed
+with the app's key (app/storage/crypto.py); tables are in app/storage/schema.py.
 
 Design rules:
 - History is append-only: every mutation writes an event with a full item
@@ -13,10 +14,9 @@ Design rules:
 from __future__ import annotations
 
 import json
-import sqlite3
 from datetime import datetime
-from pathlib import Path
 
+from app.storage.base import SealedStore
 from app.schemas import (
     Baseline,
     BaselineDiff,
@@ -27,46 +27,6 @@ from app.schemas import (
     MedListItem,
     NormalizedRecord,
 )
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS list_items (
-    id TEXT PRIMARY KEY,
-    status TEXT NOT NULL,
-    match_key TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS list_history (
-    id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL,
-    timestamp TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS baselines (
-    id TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS chat_messages (
-    id TEXT PRIMARY KEY,
-    owner_id TEXT NOT NULL DEFAULT 'local',
-    role TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_chat_owner_created
-    ON chat_messages (owner_id, created_at);
-CREATE TABLE IF NOT EXISTS observations (
-    id TEXT PRIMARY KEY,
-    status TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS panel_reviews (
-    id TEXT PRIMARY KEY,
-    created_at TEXT NOT NULL,
-    payload TEXT NOT NULL
-);
-"""
 
 EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "status")
 _COMPARED_FIELDS = ("name", "dosage", "frequency", "status", "notes")
@@ -83,79 +43,77 @@ def _match_key(kind: str, ingredient_rxcui: str | None, rxcui: str | None, name:
     return f"{kind}:name:{name.strip().lower()}"
 
 
-class MedListStore:
-    def __init__(self, db_path: str) -> None:
-        self._db_path = db_path
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
-            conn.executescript(_SCHEMA)
-
-    def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._db_path)
+class MedListStore(SealedStore):
+    """`target` is a Postgres URL or a SQLite file path."""
 
     # --- reads ---------------------------------------------------------------
 
     def list_items(self, include_stopped: bool = True) -> list[MedListItem]:
-        query = "SELECT payload FROM list_items"
+        query = "SELECT id, payload FROM list_items"
         if not include_stopped:
             query += " WHERE status = 'active'"
         with self._connect() as conn:
             rows = conn.execute(query).fetchall()
-        items = [MedListItem.model_validate(json.loads(r[0])) for r in rows]
+        items = [MedListItem.model_validate(json.loads(p)) for p in self._payloads("list_items", rows)]
         items.sort(key=lambda i: (i.status.value, (i.canonical_name or i.name).lower()))
         return items
 
     def get_item(self, item_id: str) -> MedListItem | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT payload FROM list_items WHERE id = ?", (item_id,)
+                "SELECT id, payload FROM list_items WHERE id = ?", (item_id,)
             ).fetchone()
-        return MedListItem.model_validate(json.loads(row[0])) if row else None
+        return MedListItem.model_validate(json.loads(self._payloads("list_items", [row])[0])) if row else None
 
     def history(self, item_id: str | None = None) -> list[ListHistoryEvent]:
-        query, params = "SELECT payload FROM list_history", ()
+        query, params = "SELECT id, payload FROM list_history", ()
         if item_id:
             query += " WHERE item_id = ?"
             params = (item_id,)
         query += " ORDER BY timestamp DESC"
         with self._connect() as conn:
             rows = conn.execute(query, params).fetchall()
-        return [ListHistoryEvent.model_validate(json.loads(r[0])) for r in rows]
+        return [ListHistoryEvent.model_validate(json.loads(p)) for p in self._payloads("list_history", rows)]
 
     def list_baselines(self) -> list[Baseline]:
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT payload FROM baselines ORDER BY created_at"
+                "SELECT id, payload FROM baselines ORDER BY created_at"
             ).fetchall()
-        return [Baseline.model_validate(json.loads(r[0])) for r in rows]
+        return [Baseline.model_validate(json.loads(p)) for p in self._payloads("baselines", rows)]
 
     def get_baseline(self, baseline_id: str) -> Baseline | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT payload FROM baselines WHERE id = ?", (baseline_id,)
+                "SELECT id, payload FROM baselines WHERE id = ?", (baseline_id,)
             ).fetchone()
-        return Baseline.model_validate(json.loads(row[0])) if row else None
+        return Baseline.model_validate(json.loads(self._payloads("baselines", [row])[0])) if row else None
 
     # --- writes --------------------------------------------------------------
 
-    def _save_item(self, conn: sqlite3.Connection, item: MedListItem) -> None:
+    def _save_item(self, conn, item: MedListItem) -> None:
         conn.execute(
-            "INSERT OR REPLACE INTO list_items (id, status, match_key, payload) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO list_items (id, status, match_key, payload) "
+            "VALUES (?, ?, ?, ?) "
+            "ON CONFLICT (id) DO UPDATE SET status = excluded.status, "
+            "match_key = excluded.match_key, payload = excluded.payload",
             (
                 item.id,
                 item.status.value,
-                _match_key(item.kind.value, item.ingredient_rxcui, item.rxcui,
-                           item.canonical_name or item.name),
-                item.model_dump_json(),
+                # A keyed fingerprint, not the medicine's name or RxCUI.
+                self._keys.blind_index(_match_key(
+                    item.kind.value, item.ingredient_rxcui, item.rxcui,
+                    item.canonical_name or item.name)),
+                self._seal("list_items", "payload", item.id, item.model_dump_json()),
             ),
         )
 
-    def _log(self, conn: sqlite3.Connection, item: MedListItem, action: str, detail: str) -> None:
+    def _log(self, conn, item: MedListItem, action: str, detail: str) -> None:
         event = ListHistoryEvent(item_id=item.id, action=action, detail=detail, item_snapshot=item)
         conn.execute(
             "INSERT INTO list_history (id, item_id, timestamp, payload) VALUES (?, ?, ?, ?)",
-            (event.id, event.item_id, event.timestamp.isoformat(), event.model_dump_json()),
+            (event.id, event.item_id, event.timestamp.isoformat(),
+             self._seal("list_history", "payload", event.id, event.model_dump_json())),
         )
 
     def add_item(self, item: MedListItem, detail: str = "Added manually") -> MedListItem:
@@ -272,7 +230,8 @@ class MedListStore:
             conn.execute("DELETE FROM panel_reviews")
             conn.execute(
                 "INSERT INTO panel_reviews (id, created_at, payload) VALUES (?, ?, ?)",
-                (review.id, review.created_at.isoformat(), review.model_dump_json()),
+                (review.id, review.created_at.isoformat(),
+                 self._seal("panel_reviews", "payload", review.id, review.model_dump_json())),
             )
 
     # --- conversation ---------------------------------------------------------
@@ -284,10 +243,13 @@ class MedListStore:
     def save_chat_turn(self, turn, owner_id: str = "local") -> None:
         with self._connect() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO chat_messages (id, owner_id, role, created_at, payload) "
-                "VALUES (?, ?, ?, ?, ?)",
+                "INSERT INTO chat_messages (id, owner_id, role, created_at, payload) "
+                "VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET owner_id = excluded.owner_id, "
+                "role = excluded.role, created_at = excluded.created_at, "
+                "payload = excluded.payload",
                 (turn.id, owner_id, turn.role.value, turn.created_at.isoformat(),
-                 turn.model_dump_json()),
+                 self._seal("chat_messages", "payload", turn.id, turn.model_dump_json())),
             )
 
     def chat_history(self, owner_id: str = "local", limit: int = 100):
@@ -295,11 +257,11 @@ class MedListStore:
 
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT payload FROM chat_messages WHERE owner_id = ? "
+                "SELECT id, payload FROM chat_messages WHERE owner_id = ? "
                 "ORDER BY created_at DESC LIMIT ?",
                 (owner_id, limit),
             ).fetchall()
-        turns = [AssistantTurn.model_validate(json.loads(r[0])) for r in rows]
+        turns = [AssistantTurn.model_validate(json.loads(p)) for p in self._payloads("chat_messages", rows)]
         turns.reverse()  # oldest first, the order a conversation reads in
         return turns
 
@@ -308,9 +270,9 @@ class MedListStore:
 
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT payload FROM chat_messages WHERE id = ?", (turn_id,)
+                "SELECT id, payload FROM chat_messages WHERE id = ?", (turn_id,)
             ).fetchone()
-        return AssistantTurn.model_validate(json.loads(row[0])) if row else None
+        return AssistantTurn.model_validate(json.loads(self._payloads("chat_messages", [row])[0])) if row else None
 
     def clear_chat(self, owner_id: str = "local") -> None:
         with self._connect() as conn:
@@ -323,9 +285,12 @@ class MedListStore:
             return
         with self._connect() as conn:
             conn.executemany(
-                "INSERT OR REPLACE INTO observations (id, status, created_at, payload) "
-                "VALUES (?, ?, ?, ?)",
-                [(o.id, o.status.value, o.created_at.isoformat(), o.model_dump_json())
+                "INSERT INTO observations (id, status, created_at, payload) "
+                "VALUES (?, ?, ?, ?) "
+                "ON CONFLICT (id) DO UPDATE SET status = excluded.status, "
+                "created_at = excluded.created_at, payload = excluded.payload",
+                [(o.id, o.status.value, o.created_at.isoformat(),
+                  self._seal("observations", "payload", o.id, o.model_dump_json()))
                  for o in observations],
             )
 
@@ -334,24 +299,26 @@ class MedListStore:
 
         with self._connect() as conn:
             rows = conn.execute(
-                "SELECT payload FROM observations ORDER BY created_at DESC"
+                "SELECT id, payload FROM observations ORDER BY created_at DESC"
             ).fetchall()
-        return [TrackedObservation.model_validate(json.loads(r[0])) for r in rows]
+        return [TrackedObservation.model_validate(json.loads(p)) for p in self._payloads("observations", rows)]
 
     def get_observation(self, observation_id: str):
         from app.panel.schemas import TrackedObservation
 
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT payload FROM observations WHERE id = ?", (observation_id,)
+                "SELECT id, payload FROM observations WHERE id = ?", (observation_id,)
             ).fetchone()
-        return TrackedObservation.model_validate(json.loads(row[0])) if row else None
+        return TrackedObservation.model_validate(json.loads(self._payloads("observations", [row])[0])) if row else None
 
     def update_observation(self, observation) -> None:
         with self._connect() as conn:
             conn.execute(
                 "UPDATE observations SET status = ?, payload = ? WHERE id = ?",
-                (observation.status.value, observation.model_dump_json(), observation.id),
+                (observation.status.value,
+                 self._seal("observations", "payload", observation.id, observation.model_dump_json()),
+                 observation.id),
             )
 
     def latest_panel_review(self):
@@ -359,9 +326,9 @@ class MedListStore:
 
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT payload FROM panel_reviews ORDER BY created_at DESC LIMIT 1"
+                "SELECT id, payload FROM panel_reviews ORDER BY created_at DESC LIMIT 1"
             ).fetchone()
-        return PanelReview.model_validate(json.loads(row[0])) if row else None
+        return PanelReview.model_validate(json.loads(self._payloads("panel_reviews", [row])[0])) if row else None
 
     # --- baselines -----------------------------------------------------------
 
@@ -370,7 +337,8 @@ class MedListStore:
         with self._connect() as conn:
             conn.execute(
                 "INSERT INTO baselines (id, created_at, payload) VALUES (?, ?, ?)",
-                (baseline.id, baseline.created_at.isoformat(), baseline.model_dump_json()),
+                (baseline.id, baseline.created_at.isoformat(),
+                 self._seal("baselines", "payload", baseline.id, baseline.model_dump_json())),
             )
         return baseline
 

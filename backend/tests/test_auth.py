@@ -1,8 +1,6 @@
 """Sign-in: first-run setup, signing in and out, password changes, the
 guessing throttle, and the page redirect."""
 
-import sqlite3
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,6 +10,7 @@ from app.auth.passwords import hash_password, verify_password
 from app.config import get_settings
 from app.main import app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME, sign_in
+from tests.dbtools import dump_text, execute
 
 
 @pytest.fixture
@@ -48,7 +47,7 @@ def test_no_plaintext_password_or_session_token_in_the_database(db):
     client = sign_in(TestClient(app))
     token = client.cookies.get(guard.SESSION_COOKIE)
 
-    dump = "\n".join(sqlite3.connect(db).iterdump())
+    dump = dump_text(db)
     assert TEST_PASSWORD not in dump
     assert token not in dump
 
@@ -155,8 +154,7 @@ def test_signing_out_ends_the_session_on_the_server(db):
 
 def test_expired_session_is_refused(db, monkeypatch):
     client = sign_in(TestClient(app))
-    with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE auth_sessions SET expires_at = '2000-01-01T00:00:00+00:00'")
+    execute(db, "UPDATE auth_sessions SET expires_at = '2000-01-01T00:00:00+00:00'")
     assert client.get("/api/list").status_code == 401
 
 

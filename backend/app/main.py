@@ -7,10 +7,14 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import router
 from app.auth.guard import AuthGuard, announce_setup_if_needed
 from app.auth.routes import router as auth_router
+from app.storage.maintenance import prepare_storage
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Opens the database and checks the encryption key; a problem with either
+    # stops startup with one plain sentence rather than failing every request.
+    prepare_storage()
     # Prints the first-run setup code to the log until the sign-in exists.
     announce_setup_if_needed()
     yield

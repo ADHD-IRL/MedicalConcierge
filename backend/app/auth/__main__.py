@@ -19,7 +19,7 @@ import sys
 
 from app.auth.passwords import problem_with
 from app.auth.store import AuthStore
-from app.config import get_settings
+from app.storage.db import database_target
 
 
 def reset_password(store: AuthStore, new_password: str) -> str | None:
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("reset-password", help="set a new sign-in password and sign out every browser")
     parser.parse_args(argv)
 
-    store = AuthStore(get_settings().db_path)
+    store = AuthStore(database_target())
     found = store.get_user()
     if found is None:
         print("No sign-in has been created yet. Open the app in a browser to create one.")

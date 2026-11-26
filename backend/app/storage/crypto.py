@@ -172,6 +172,11 @@ def _read_file(path: str, setting: str) -> str:
 
 
 def _current_key_text(settings) -> tuple[str, str]:
+    if settings.data_key.strip() and settings.data_key_file.strip():
+        raise KeyProblem(
+            "Both DATA_KEY and DATA_KEY_FILE are set. Set one: with Docker, "
+            "remove DATA_KEY from backend/.env (the key comes from secrets/data_key)."
+        )
     if settings.data_key.strip():
         return settings.data_key, "DATA_KEY"
     if settings.data_key_file.strip():

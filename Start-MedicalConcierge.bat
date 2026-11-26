@@ -72,6 +72,14 @@ if not exist "backend\.env" (
     echo.
 )
 
+rem --- 4b. First-run: make the key that encrypts your records ---
+rem Adds DATA_KEY to backend\.env only if there isn't one. Back that file up:
+rem without the key, the records cannot be read.
+cd backend
+"..\.venv\Scripts\python.exe" -m app.storage ensure-key --env-file .env
+cd ..
+echo.
+
 rem --- 5. Check the setup before anything confusing can happen ---
 echo  Checking your setup...
 echo.

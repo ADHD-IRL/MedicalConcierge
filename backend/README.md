@@ -22,8 +22,10 @@ uvicorn app.main:app --reload --port 8000
 
 Open http://localhost:8000 — upload a PDF, or a photo of a prescription,
 handwritten note, or medicine/supplement bottle. Extracted records are
-normalized against RxNorm and stored in the local SQLite file
-(`medconcierge.sqlite3` by default).
+normalized against RxNorm and stored, encrypted, in the local SQLite file
+(`medconcierge.sqlite3` by default) or in Postgres when `DATABASE_URL` is
+set. Set a key first: `python -m app.storage ensure-key` adds one to `.env`.
+See `docs/DATABASE.md`.
 
 Export everything at any time from the UI, or directly:
 
@@ -36,8 +38,12 @@ curl http://localhost:8000/api/export?format=json -o export.json
 ## Test
 
 ```bash
-pytest
+pytest                                   # on SQLite
+TEST_DATABASE_URL=postgresql://... pytest # on Postgres
 ```
+
+Or both, in Docker, from the repo root:
+`docker compose -f docker-compose.test.yml run --rm tests`.
 
 Tests mock the Anthropic vision call and the RxNorm HTTP client, so they run
 without network access or an API key. Running the app itself requires a real

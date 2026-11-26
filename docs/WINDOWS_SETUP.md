@@ -193,8 +193,12 @@ hand you better questions, not answers.
 ## Where your data lives
 
 Everything stays on your PC — records are stored in a single file:
-`backend\medconcierge.sqlite3` inside the app folder. Copy that file to a
-USB drive or personal backup to back everything up. No online account, no
+`backend\medconcierge.sqlite3` inside the app folder, encrypted with a key
+the launcher creates on first run and keeps in `backend\.env`. Back up
+**both files** to a USB drive or personal backup: the records can't be read
+without the key. Keep the copy of `.env` somewhere other than the copy of
+the records if you can, so one lost drive doesn't give away both. (Turning
+on BitLocker protects the whole PC as well.) No online account, no
 cloud storage, nothing leaves your machine except:
 
 - the document images sent to Anthropic's API for reading, and

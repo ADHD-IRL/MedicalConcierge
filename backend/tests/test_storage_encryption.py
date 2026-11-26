@@ -157,6 +157,16 @@ def test_key_can_be_read_from_a_file(tmp_path, key, monkeypatch):
     assert MedListStore(target).list_items()[0].name == "Eliquis"
 
 
+def test_a_key_in_two_places_is_refused_rather_than_guessed(tmp_path, key, monkeypatch):
+    key_file = tmp_path / "data_key"
+    key_file.write_text(generate_key())
+    key(generate_key())
+    monkeypatch.setenv("DATA_KEY_FILE", str(key_file))
+    get_settings.cache_clear()
+    with pytest.raises(KeyProblem, match="Both DATA_KEY and DATA_KEY_FILE"):
+        MedListStore(str(tmp_path / "b.sqlite3"))
+
+
 def test_previous_key_still_opens_older_values(tmp_path, key):
     target = str(tmp_path / "r.sqlite3")
     old, new = generate_key(), generate_key()

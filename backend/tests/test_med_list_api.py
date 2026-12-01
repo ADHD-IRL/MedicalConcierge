@@ -1,6 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import sign_in
+
 from app.config import get_settings
 from app.main import app
 from app.normalization.rxnorm_client import RxNormClient
@@ -21,7 +23,7 @@ def client(tmp_path, monkeypatch):
                            normalization_confidence=1.0)
 
     monkeypatch.setattr(RxNormClient, "find_best_match", fake_match)
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     get_settings.cache_clear()
 
 

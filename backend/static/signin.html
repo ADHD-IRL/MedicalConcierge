@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Sign in - Medical Concierge</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --border: #e3e6ea;
+    --text: #1c2430; --text-dim: #5b6673; --accent: #2563eb; --accent-soft: #eaf0fe;
+    --good: #15803d; --good-soft: #e8f6ee; --bad: #b91c1c; --bad-soft: #fdeaea;
+    --radius: 12px; --shadow: 0 1px 3px rgba(16, 24, 40, .07), 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10151c; --surface: #1a2230; --surface-2: #232d3d; --border: #2e3948;
+      --text: #e8edf3; --text-dim: #97a3b2; --accent: #5b8def; --accent-soft: #1e2c47;
+      --good: #4ade80; --good-soft: #14301f; --bad: #f87171; --bad-soft: #3b1a1a;
+      --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 1.5rem 1rem;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.5;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    box-shadow: var(--shadow); padding: 1.8rem 1.9rem 1.5rem; width: 100%; max-width: 420px;
+  }
+  .hero { display: flex; gap: .8rem; align-items: center; margin-bottom: .3rem; }
+  .logo {
+    width: 40px; height: 40px; border-radius: 11px; background: var(--accent);
+    display: grid; place-items: center; color: #fff; font-size: 1.3rem; flex-shrink: 0;
+  }
+  h1 { font-size: 1.2rem; margin: 0; font-weight: 680; }
+  .lede { color: var(--text-dim); font-size: .9rem; margin: .4rem 0 1.3rem; }
+  label { display: block; font-size: .8rem; font-weight: 600; color: var(--text-dim); margin: 0 0 .3rem; }
+  input {
+    width: 100%; padding: .6rem .7rem; margin-bottom: .95rem; font-size: .95rem;
+    border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text);
+  }
+  input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .hint { font-size: .78rem; color: var(--text-dim); margin: -.6rem 0 .95rem; }
+  .hint code { background: var(--surface-2); padding: .05rem .35rem; border-radius: 4px; }
+  button {
+    width: 100%; padding: .7rem; border: none; border-radius: 9px; cursor: pointer;
+    background: var(--accent); color: #fff; font-size: .95rem; font-weight: 650;
+  }
+  button:disabled { opacity: .6; cursor: default; }
+  button.ghost { background: var(--surface-2); color: var(--text); margin-top: .6rem; }
+  .error {
+    display: none; background: var(--bad-soft); color: var(--bad); border-radius: 9px;
+    padding: .6rem .8rem; font-size: .85rem; margin-bottom: 1rem;
+  }
+  .error.show { display: block; }
+  .ok {
+    display: none; background: var(--good-soft); color: var(--good); border-radius: 9px;
+    padding: .6rem .8rem; font-size: .85rem; margin-bottom: 1rem;
+  }
+  .ok.show { display: block; }
+  .foot { font-size: .78rem; color: var(--text-dim); margin-top: 1.1rem; text-align: center; }
+  .foot a { color: var(--accent); }
+  form[hidden], section[hidden], div[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="hero">
+    <div class="logo">&#9877;</div>
+    <h1 id="title">Medical Concierge</h1>
+  </div>
+  <p class="lede" id="lede">Loading&hellip;</p>
+  <div class="error" id="error" role="alert"></div>
+  <div class="ok" id="ok" role="status"></div>
+
+  <!-- First run: create the one sign-in for this household. -->
+  <form id="setupForm" hidden autocomplete="on">
+    <label for="setupUser">Username</label>
+    <input id="setupUser" name="username" autocomplete="username" required maxlength="64" />
+    <label for="setupPass">Password</label>
+    <input id="setupPass" name="password" type="password" autocomplete="new-password" required minlength="10" />
+    <p class="hint">At least 10 characters. Three or four words you'll remember works well.</p>
+    <label for="setupPass2">Type the password again</label>
+    <input id="setupPass2" type="password" autocomplete="new-password" required />
+    <div id="codeBlock" hidden>
+      <label for="setupCode">Setup code</label>
+      <input id="setupCode" name="setup_code" autocomplete="one-time-code" maxlength="32" placeholder="ABCD-EFGH" />
+      <p class="hint">Because you're setting this up from another device, enter the code printed in
+        the app's log: in the black launcher window, or run <code>docker compose logs app</code>
+        on the computer running it.</p>
+    </div>
+    <button type="submit">Create sign-in</button>
+  </form>
+
+  <form id="loginForm" hidden autocomplete="on">
+    <label for="loginUser">Username</label>
+    <input id="loginUser" name="username" autocomplete="username" required maxlength="64" />
+    <label for="loginPass">Password</label>
+    <input id="loginPass" name="password" type="password" autocomplete="current-password" required />
+    <button type="submit">Sign in</button>
+    <p class="foot">Forgot it? On the computer running the app, run
+      <code>python -m app.auth reset-password</code> (see the setup guide).</p>
+  </form>
+
+  <!-- Signed in: change the password, or sign out. -->
+  <section id="accountView" hidden>
+    <form id="passwordForm">
+      <label for="curPass">Current password</label>
+      <input id="curPass" type="password" autocomplete="current-password" required />
+      <label for="newPass">New password</label>
+      <input id="newPass" type="password" autocomplete="new-password" required minlength="10" />
+      <label for="newPass2">Type the new password again</label>
+      <input id="newPass2" type="password" autocomplete="new-password" required />
+      <button type="submit">Change password</button>
+    </form>
+    <button class="ghost" id="logoutBtn" type="button">Sign out</button>
+    <p class="foot"><a href="/">Back to my record</a></p>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+function csrfToken() {
+  const m = document.cookie.match(/(?:^|;\s*)mc_csrf=([^;]+)/);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+function showError(msg) { $('ok').classList.remove('show'); $('error').textContent = msg; $('error').classList.add('show'); }
+function showOk(msg) { $('error').classList.remove('show'); $('ok').textContent = msg; $('ok').classList.add('show'); }
+function clearMessages() { $('error').classList.remove('show'); $('ok').classList.remove('show'); }
+
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+    body: JSON.stringify(body || {}),
+  });
+  let data = {};
+  try { data = await res.json(); } catch {}
+  if (!res.ok) {
+    let msg = data.detail;
+    if (Array.isArray(msg)) msg = msg.map(d => d.msg).join(' ');
+    throw new Error(msg || res.statusText);
+  }
+  return data;
+}
+
+function busy(form, on) { form.querySelectorAll('button').forEach(b => b.disabled = on); }
+
+function show(mode, status) {
+  ['setupForm', 'loginForm', 'accountView'].forEach(id => $(id).hidden = true);
+  if (mode === 'setup') {
+    $('title').textContent = 'Create your sign-in';
+    $('lede').textContent = 'Your medical record will only open after signing in. Choose a username '
+      + 'and password for this household. You only do this once.';
+    $('codeBlock').hidden = !status.setup_code_required;
+    $('setupCode').required = !!status.setup_code_required;
+    $('setupForm').hidden = false;
+    $('setupUser').focus();
+  } else if (mode === 'login') {
+    $('title').textContent = 'Sign in';
+    $('lede').textContent = 'Sign in to open your medical record.';
+    $('loginForm').hidden = false;
+    $('loginUser').focus();
+  } else {
+    $('title').textContent = 'Your sign-in';
+    $('lede').textContent = 'Signed in as ' + status.username + '.';
+    $('accountView').hidden = false;
+  }
+}
+
+$('setupForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); clearMessages();
+  if ($('setupPass').value !== $('setupPass2').value) return showError("The two passwords don't match.");
+  busy(e.target, true);
+  try {
+    await post('/api/auth/setup', {
+      username: $('setupUser').value, password: $('setupPass').value,
+      setup_code: $('setupCode').value || null,
+    });
+    location.replace('/');
+  } catch (err) { showError(err.message); busy(e.target, false); }
+});
+
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); clearMessages(); busy(e.target, true);
+  try {
+    await post('/api/auth/login', { username: $('loginUser').value, password: $('loginPass').value });
+    location.replace('/');
+  } catch (err) { showError(err.message); busy(e.target, false); $('loginPass').select(); }
+});
+
+$('passwordForm').addEventListener('submit', async (e) => {
+  e.preventDefault(); clearMessages();
+  if ($('newPass').value !== $('newPass2').value) return showError("The two new passwords don't match.");
+  busy(e.target, true);
+  try {
+    await post('/api/auth/password', { current_password: $('curPass').value, new_password: $('newPass').value });
+    e.target.reset();
+    showOk('Password changed. Any other browser that was signed in has been signed out.');
+  } catch (err) { showError(err.message); }
+  busy(e.target, false);
+});
+
+$('logoutBtn').addEventListener('click', async () => {
+  try { await post('/api/auth/logout'); } catch {}
+  location.replace('/signin.html');
+});
+
+fetch('/api/auth/status').then(r => r.json()).then(status => {
+  if (status.signed_in) {
+    if (location.hash === '#account') return show('account', status);
+    return location.replace('/');
+  }
+  if (location.hash === '#account') history.replaceState(null, '', location.pathname);
+  show(status.setup_required ? 'setup' : 'login', status);
+}).catch(() => { $('lede').textContent = "Can't reach the app. Is it still running?"; });
+</script>
+</body>
+</html>

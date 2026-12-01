@@ -5,6 +5,8 @@ import fitz
 import pytest
 from fastapi.testclient import TestClient
 
+from tests.conftest import sign_in
+
 from app.config import get_settings
 from app.main import app
 from app.panel import observations as obs
@@ -136,7 +138,7 @@ def client(tmp_path, monkeypatch, mocked_llm):  # noqa: F811
     monkeypatch.setenv("DB_PATH", str(tmp_path / "loop.sqlite3"))
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     get_settings.cache_clear()
-    yield TestClient(app)
+    yield sign_in(TestClient(app))
     get_settings.cache_clear()
 
 

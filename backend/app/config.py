@@ -26,6 +26,14 @@ class Settings(BaseSettings):
     panel_max_seated: int = 8
     panel_concurrency: int = 6
 
+    # Sign-in (app/auth). One household account, created on first visit.
+    # How long a browser stays signed in before asking again.
+    session_days: int = 14
+    # Only needed behind a proxy that rewrites the Host header: the address
+    # you type in the browser, e.g. "https://concierge.example.ts.net".
+    # Comma-separated. Changes from any other address are refused.
+    trusted_origins: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

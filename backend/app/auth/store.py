@@ -1,5 +1,5 @@
-"""The household sign-in and its sessions, in the same SQLite file as the
-records.
+"""The household sign-in and its sessions, in the same database as the
+records (tables in app/storage/schema.py).
 
 One account, created on first visit. Sessions live server-side so signing
 out (or changing the password) really ends them, and only a SHA-256 of each
@@ -14,31 +14,12 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-import sqlite3
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 
 from app.auth.passwords import hash_password, verify_password
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS auth_users (
-    id TEXT PRIMARY KEY,
-    username TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS auth_sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    csrf_token TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL
-);
-"""
-
+from app.storage.base import SealedStore
 
 def _now() -> datetime:
     return datetime.now(timezone.utc)
@@ -69,15 +50,10 @@ class NewSession:
     session: Session
 
 
-class AuthStore:
-    def __init__(self, db_path: str) -> None:
-        self._db_path = db_path
-        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as conn:
-            conn.executescript(_SCHEMA)
-
-    def _connect(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._db_path)
+class AuthStore(SealedStore):
+    """Nothing here is sealed (it holds no health data, and its secrets are
+    already hashes), but it opens the database through the same door, so a
+    missing or wrong key is reported before anyone can sign in."""
 
     # --- the account -----------------------------------------------------------
 
@@ -94,14 +70,16 @@ class AuthStore:
 
     def create_user(self, username: str, password: str) -> User | None:
         """Creates the one household account. Returns None if one already
-        exists - the check and the insert are a single statement, so two
-        browsers racing through first-run setup can't both win."""
+        exists. The table allows only one row (a unique index on a constant),
+        so two browsers racing through first-run setup can't both win, on
+        either database."""
         user = User(str(uuid.uuid4()), username.strip())
         stamp = _now().isoformat()
         with self._connect() as conn:
             cur = conn.execute(
                 "INSERT INTO auth_users (id, username, password_hash, created_at, updated_at) "
-                "SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM auth_users)",
+                "SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM auth_users) "
+                "ON CONFLICT DO NOTHING",
                 (user.id, user.username, hash_password(password), stamp, stamp),
             )
         return user if cur.rowcount == 1 else None

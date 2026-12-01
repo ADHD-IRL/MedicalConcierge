@@ -29,6 +29,7 @@ from app.panel.schemas import ObservationStatus
 from app.schemas import IngestResponse, MedListItem, RecordKind, SourceType
 from app.storage.med_list import EDITABLE_FIELDS, MedListStore, item_to_record
 from app.storage.store import RecordStore
+from app.storage.db import database_target
 
 router = APIRouter()
 
@@ -36,11 +37,11 @@ MAX_UPLOAD_BYTES = 30_000_000  # sanity cap; images are downscaled after this ga
 
 
 def get_store() -> RecordStore:
-    return RecordStore(get_settings().db_path)
+    return RecordStore(database_target())
 
 
 def get_list_store() -> MedListStore:
-    return MedListStore(get_settings().db_path)
+    return MedListStore(database_target())
 
 
 def _screening_records():

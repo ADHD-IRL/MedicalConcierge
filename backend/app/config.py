@@ -9,7 +9,24 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     extraction_model: str = "claude-sonnet-5"
     rxnorm_base_url: str = "https://rxnav.nlm.nih.gov/REST"
+    # Where the data lives. DATABASE_URL (e.g. postgresql://user@db:5432/name
+    # ?sslmode=require) selects Postgres, as the Docker setup does; left empty,
+    # the app uses the SQLite file at DB_PATH (the one-computer setup).
+    database_url: str = ""
+    # The Postgres password, read from a file (a Docker secret) rather than
+    # put in the URL or an environment variable.
+    database_password_file: str = ""
     db_path: str = "./medconcierge.sqlite3"
+
+    # The key that seals health data before it is stored (app/storage/crypto.py).
+    # Set DATA_KEY, or DATA_KEY_FILE to read it from a file (a Docker secret).
+    # Generate with:  python -m app.storage generate-key
+    data_key: str = ""
+    data_key_file: str = ""
+    # Only while rotating keys: the old key(s), comma-separated, or a file with
+    # one per line. Used to open older values, never to seal new ones.
+    data_key_previous: str = ""
+    data_key_previous_file: str = ""
     review_confidence_threshold: float = 0.6
     pdf_render_dpi: int = 200
     enable_verification_pass: bool = True

@@ -1,8 +1,6 @@
 """Sign-in: first-run setup, signing in and out, password changes, the
 guessing throttle, and the page redirect."""
 
-import sqlite3
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -12,6 +10,7 @@ from app.auth.passwords import hash_password, verify_password
 from app.config import get_settings
 from app.main import app
 from tests.conftest import TEST_PASSWORD, TEST_USERNAME, sign_in
+from tests.dbtools import dump_text, execute
 
 
 @pytest.fixture
@@ -48,7 +47,7 @@ def test_no_plaintext_password_or_session_token_in_the_database(db):
     client = sign_in(TestClient(app))
     token = client.cookies.get(guard.SESSION_COOKIE)
 
-    dump = "\n".join(sqlite3.connect(db).iterdump())
+    dump = dump_text(db)
     assert TEST_PASSWORD not in dump
     assert token not in dump
 
@@ -155,8 +154,7 @@ def test_signing_out_ends_the_session_on_the_server(db):
 
 def test_expired_session_is_refused(db, monkeypatch):
     client = sign_in(TestClient(app))
-    with sqlite3.connect(db) as conn:
-        conn.execute("UPDATE auth_sessions SET expires_at = '2000-01-01T00:00:00+00:00'")
+    execute(db, "UPDATE auth_sessions SET expires_at = '2000-01-01T00:00:00+00:00'")
     assert client.get("/api/list").status_code == 401
 
 
@@ -172,6 +170,24 @@ def test_repeated_wrong_passwords_pause_sign_in(db):
 
     guard.throttle.reset()
     assert _login(client).status_code == 200
+
+
+def test_behind_the_proxy_wrong_passwords_pause_only_that_device(db):
+    """Behind Caddy every request comes from the proxy's address. The app
+    trusts the proxy's forwarded address (FORWARDED_ALLOW_IPS in
+    docker-compose.yml), so one device's wrong guesses don't lock out the
+    others."""
+    from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+    proxied = ProxyHeadersMiddleware(app, trusted_hosts="*")
+    sign_in(TestClient(app))
+    guesser = TestClient(proxied, headers={"X-Forwarded-For": "100.64.0.9"})
+    phone = TestClient(proxied, headers={"X-Forwarded-For": "100.64.0.2"})
+
+    for _ in range(guard.LoginThrottle.FREE_TRIES):
+        assert _login(guesser, password="wrong password!").status_code == 401
+    assert _login(guesser).status_code == 429  # that device waits
+    assert _login(phone).status_code == 200    # the others don't
 
 
 def test_wrong_setup_codes_are_throttled_too(db):

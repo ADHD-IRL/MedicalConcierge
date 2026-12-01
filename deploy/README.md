@@ -47,8 +47,12 @@ cp .env.example .env
 #     MC_DOMAIN=homebox.tail1234.ts.net   (your device + tailnet name)
 #     TS_AUTHKEY=tskey-auth-...           (from step 2)
 
+# Database key and password. Compose reads both of these as files, so they
+# have to exist before the stack will start. See docs/DATABASE.md.
+python3 deploy/make-secrets.py
+
 docker compose up -d --build
-docker compose ps        # app, tailscale and proxy should all say healthy
+docker compose ps        # db, app, tailscale and proxy should all say healthy
 ```
 
 Then, from any device signed in to your tailnet, open
@@ -58,6 +62,10 @@ while Tailscale issues the certificate.
 Once `homebox` shows in your Tailscale machine list, **delete the
 `TS_AUTHKEY` value from `.env`**. The login is kept in the
 `tailscale-state` volume and the key is no longer needed.
+
+Then back up `secrets/data_key` somewhere separate from this machine, such as
+a password manager. Without it the record cannot be read, backups included.
+`docs/DATABASE.md` covers the key and how to change it.
 
 ## Lock it to your own devices (recommended)
 
@@ -151,15 +159,17 @@ arrives as it happens.
 
 ## Backups
 
-Everything that matters lives in the `medconcierge-data` named volume
-(the SQLite database of normalized records). Back it up like any other
-Docker volume, and encrypt the backup at rest per
-`docs/ARCHITECTURE.md` section 5:
+The record lives in Postgres, and every health value in it is sealed with
+the key in `secrets/data_key`:
 
 ```bash
-docker run --rm -v medconcierge-data:/data -v "$PWD":/backup alpine \
-  tar czf /backup/medconcierge-data-$(date +%F).tar.gz -C /data .
+docker compose exec db pg_dump -U medconcierge -Fc medconcierge > medconcierge.dump
 ```
+
+The dump holds only sealed values, but keep it on storage you control.
+**Restoring needs the dump and the key**, so back `secrets/data_key` up
+separately and never in the same place as the dump. `docs/DATABASE.md`
+covers the key, changing it, and moving an existing record in.
 
 ## Updating
 

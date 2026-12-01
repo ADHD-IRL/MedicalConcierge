@@ -600,6 +600,238 @@
   }
   .splash-actions .btn { width: auto; padding: .6rem 1.6rem; }
   .splash-actions small { color: var(--text-dim); font-size: .76rem; }
+
+  /* ================================================================
+     Visual hierarchy layer
+     One focus card says what matters now; tiles give the numbers at a
+     glance; "To do" holds actions, "To bring up" holds things to know.
+     Colour carries meaning (blue = calm, amber = needs you, green =
+     all clear) and gradients/elevation separate levels of importance.
+     ================================================================ */
+  :root {
+    --surface-hi: #ffffff;
+    --glow: rgba(37, 99, 235, .10);
+    --elev-1: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+    --elev-2: 0 4px 12px -2px rgba(16,24,40,.08), 0 2px 4px -2px rgba(16,24,40,.05);
+    --elev-3: 0 18px 40px -12px rgba(37,56,120,.35);
+    --hero-calm: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
+    --hero-attn: linear-gradient(135deg, #b45309 0%, #c2410c 55%, #9f1239 100%);
+    --hero-clear: linear-gradient(135deg, #047857 0%, #0f766e 55%, #0369a1 100%);
+    --tint-major: linear-gradient(90deg, rgba(220,38,38,.10), rgba(220,38,38,0) 70%);
+    --tint-moderate: linear-gradient(90deg, rgba(217,119,6,.10), rgba(217,119,6,0) 70%);
+    --tint-info: linear-gradient(90deg, rgba(37,99,235,.07), rgba(37,99,235,0) 70%);
+    --tint-do: linear-gradient(90deg, rgba(217,119,6,.10), rgba(217,119,6,0) 75%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-hi: #1f2939;
+      --glow: rgba(91, 141, 239, .16);
+      --elev-1: 0 1px 2px rgba(0,0,0,.35);
+      --elev-2: 0 6px 16px -4px rgba(0,0,0,.5);
+      --elev-3: 0 20px 44px -14px rgba(0,0,0,.7);
+      --hero-calm: linear-gradient(135deg, #1d4ed8 0%, #4338ca 55%, #6d28d9 100%);
+      --hero-attn: linear-gradient(135deg, #92400e 0%, #9a3412 55%, #881337 100%);
+      --hero-clear: linear-gradient(135deg, #065f46 0%, #115e59 55%, #075985 100%);
+      --tint-major: linear-gradient(90deg, rgba(248,113,113,.14), rgba(248,113,113,0) 70%);
+      --tint-moderate: linear-gradient(90deg, rgba(251,191,36,.12), rgba(251,191,36,0) 70%);
+      --tint-info: linear-gradient(90deg, rgba(91,141,239,.12), rgba(91,141,239,0) 70%);
+      --tint-do: linear-gradient(90deg, rgba(251,191,36,.12), rgba(251,191,36,0) 75%);
+    }
+  }
+
+  body {
+    background:
+      radial-gradient(1100px 520px at 50% -260px, var(--glow), transparent 72%),
+      var(--bg);
+    background-attachment: fixed;
+    font-size: clamp(15px, .35vw + 14px, 16px);
+  }
+  header {
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  }
+  .logo { background: var(--hero-calm); box-shadow: 0 4px 12px -4px rgba(79,70,229,.6); }
+
+  .card {
+    background: linear-gradient(180deg, var(--surface-hi), var(--surface));
+    box-shadow: var(--elev-1);
+    border-radius: 16px;
+  }
+  .card h2 { font-size: 1.02rem; letter-spacing: -.01em; }
+  .card-head { display: flex; gap: .8rem; align-items: flex-start; margin-bottom: .9rem; }
+  .card-head h2 { margin: 0; display: flex; align-items: center; gap: .5rem; }
+  .card-lede { margin: .2rem 0 0; font-size: .86rem; color: var(--text-dim); }
+  .card-ico {
+    width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+    display: grid; place-items: center; font-size: 1rem; color: #fff;
+  }
+  .card-ico.do { background: linear-gradient(135deg, #f59e0b, #d97706); }
+  .card-ico.know { background: var(--hero-calm); }
+  .count-pill {
+    font-size: .74rem; font-weight: 700; min-width: 1.5rem; height: 1.5rem; padding: 0 .45rem;
+    border-radius: 999px; display: inline-grid; place-items: center;
+    background: var(--surface-2); color: var(--text-dim);
+  }
+  .count-pill[hidden] { display: none; }
+
+  .btn {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent));
+    box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 2px 6px -2px rgba(37,99,235,.5);
+    transition: transform .12s, box-shadow .15s, opacity .15s;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 14px -6px rgba(37,99,235,.6); }
+  .btn:active:not(:disabled) { transform: none; }
+  .btn.ghost, .btn.tiny { background: var(--surface); box-shadow: none; }
+  .btn.tiny:hover:not(:disabled), .btn.ghost:hover:not(:disabled) {
+    background: var(--accent-soft); box-shadow: none;
+  }
+  .btn:focus-visible, .stat:focus-visible, summary:focus-visible, .tabs button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px;
+  }
+
+  /* --- focus card --- */
+  .hero {
+    position: relative; overflow: hidden; color: #fff;
+    border-radius: 22px; padding: 1.6rem 1.7rem 1.5rem;
+    box-shadow: var(--elev-3);
+    background: var(--hero-calm);
+    transition: background .4s;
+  }
+  .hero.attn { background: var(--hero-attn); box-shadow: 0 18px 40px -14px rgba(180,83,9,.5); }
+  .hero.clear { background: var(--hero-clear); box-shadow: 0 18px 40px -14px rgba(4,120,87,.45); }
+  .hero::before, .hero::after {
+    content: ""; position: absolute; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%);
+  }
+  .hero::before { width: 360px; height: 360px; right: -120px; top: -170px; }
+  .hero::after { width: 260px; height: 260px; left: -110px; bottom: -150px; opacity: .6; }
+  .hero > * { position: relative; }
+  .hero-eyebrow {
+    display: inline-flex; align-items: center; gap: .4rem;
+    font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    background: rgba(255,255,255,.16); padding: .25rem .6rem; border-radius: 999px;
+  }
+  .hero-title {
+    font-size: clamp(1.3rem, 2.4vw + .6rem, 1.85rem); line-height: 1.22;
+    font-weight: 700; letter-spacing: -.02em; margin: .7rem 0 .35rem; max-width: 34ch;
+  }
+  .hero-sub { margin: 0; font-size: .95rem; opacity: .88; max-width: 60ch; }
+  .hero-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.2rem; }
+  .hero-actions .btn {
+    width: auto; padding: .7rem 1.2rem; font-size: .93rem; border-radius: 12px; min-height: 44px;
+  }
+  .hero-actions .btn.primary {
+    background: #fff; color: #1e293b; box-shadow: 0 6px 16px -6px rgba(0,0,0,.35);
+  }
+  .hero-actions .btn.secondary {
+    background: rgba(255,255,255,.14); color: #fff; box-shadow: none;
+    border: 1px solid rgba(255,255,255,.35);
+  }
+  .hero-actions a { text-decoration: none; }
+  .hero-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
+  .card, details.discuss, .stats { scroll-margin-top: 90px; }
+  .mm-actions .btn.tiny.primary { color: #fff; }
+  .mm-actions .btn.tiny.primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+  }
+
+  /* --- at-a-glance tiles --- */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+  .stat {
+    all: unset; box-sizing: border-box; cursor: pointer;
+    border-radius: 16px; padding: .9rem 1rem; border: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--surface-hi), var(--surface));
+    box-shadow: var(--elev-1); transition: transform .12s, box-shadow .15s, border-color .15s;
+    display: flex; flex-direction: column; gap: .15rem; min-height: 92px;
+  }
+  .stat:hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
+  .stat-num { font-size: 1.7rem; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat-label { font-size: .82rem; color: var(--text-dim); font-weight: 600; }
+  .stat-note { font-size: .74rem; color: var(--text-dim); }
+  .stat.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); background: var(--tint-do), linear-gradient(180deg, var(--surface-hi), var(--surface)); }
+  .stat.warn .stat-num { color: var(--warn); }
+  .stat.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+  .stat.bad .stat-num { color: var(--bad); }
+  .stat.good .stat-num { color: var(--good); }
+
+  /* --- today layout --- */
+  .today-grid { display: grid; gap: 1.1rem; align-items: start; }
+  @media (min-width: 1024px) {
+    .today-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+    .today-grid.two #mismatchCard { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 84px; }
+    .today-grid.two #discussCard, .today-grid.two #labCard { grid-column: 2; }
+  }
+
+  /* --- to do --- */
+  .mm-item {
+    background: var(--tint-do); border-color: color-mix(in srgb, var(--warn) 30%, var(--border));
+    border-radius: 12px; padding: .85rem .95rem;
+  }
+  .mm-actions .btn { min-height: 40px; padding: .45rem .9rem; font-size: .84rem; }
+  .mm-actions .btn.primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent));
+    color: #fff; border: none;
+  }
+
+  /* --- to bring up --- */
+  .sev-group {
+    font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+    color: var(--text-dim); margin: 1rem 0 .45rem; display: flex; align-items: center; gap: .45rem;
+  }
+  .sev-group:first-child { margin-top: 0; }
+  details.discuss { border-radius: 12px; transition: box-shadow .15s, border-color .15s; }
+  details.discuss.sev-major { background: var(--tint-major); border-color: color-mix(in srgb, #dc2626 35%, var(--border)); }
+  details.discuss.sev-moderate { background: var(--tint-moderate); }
+  details.discuss.sev-info { background: var(--tint-info); }
+  details.discuss:hover { box-shadow: var(--elev-2); }
+  details.discuss[open] { box-shadow: var(--elev-2); }
+  details.discuss[open] .discuss-body { animation: reveal .18s ease-out; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .discuss-next {
+    margin-top: .2rem; padding: .6rem .75rem; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--border); font-size: .88rem;
+  }
+  .discuss-next b { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: .15rem; }
+
+  /* --- meds: two columns on wide screens --- */
+  @media (min-width: 1000px) {
+    #mlList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; align-items: start; }
+    #mlList .ml-item { margin: 0; }
+  }
+  .ml-item { border-radius: 12px; transition: box-shadow .15s, border-color .15s; }
+  .ml-item:hover { box-shadow: var(--elev-2); }
+  .ml-item.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--elev-2); }
+
+  /* --- wider canvas on desktop for Today and Meds --- */
+  main { max-width: 1120px; }
+  .tabs { max-width: 1120px; }
+  .tab-pane[data-pane="ask"], .tab-pane[data-pane="docs"] { max-width: 860px; margin: 0 auto; }
+
+  /* --- tab bar --- */
+  .tabs button[aria-selected="true"] { background: linear-gradient(180deg, var(--surface-hi), var(--surface)); }
+  @media (max-width: 700px) {
+    .tabs {
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
+      box-shadow: 0 -6px 20px -10px rgba(0,0,0,.25);
+    }
+    .tabs button[aria-selected="true"] .tab-ico {
+      background: var(--accent-soft); border-radius: 999px; padding: .15rem .9rem;
+    }
+    .hero { padding: 1.25rem 1.2rem 1.2rem; border-radius: 18px; }
+    .hero-actions .btn { flex: 1 1 auto; }
+    .stats { gap: .5rem; }
+    .stat { padding: .7rem .75rem; min-height: 80px; border-radius: 14px; }
+    .stat-num { font-size: 1.4rem; }
+    .stat-label { font-size: .76rem; }
+    .stat-note { display: none; }
+  }
+  @media (max-width: 360px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -727,24 +959,35 @@
 <!-- ===================== TODAY ===================== -->
 <div class="tab-pane" data-pane="today">
 
-  <section class="card" id="summaryCard">
-    <p class="summary-line" id="summaryLine">Loading your record&hellip;</p>
-    <p class="summary-sub" id="summarySub"></p>
-    <div class="summary-actions">
-      <a href="/api/export?format=pdf" download><button class="btn mini">&#128424;&#65039; PDF for your doctor</button></a>
-      <button class="btn ghost" data-go="docs">Add a document</button>
-    </div>
+  <!-- The one thing to focus on right now. Its colour follows the state:
+       calm blue, warm amber when something needs you, green when all clear. -->
+  <section class="hero calm" id="summaryCard" aria-live="polite">
+    <div class="hero-eyebrow" id="heroEyebrow">Today</div>
+    <h2 class="hero-title" id="summaryLine">Loading your record&hellip;</h2>
+    <p class="hero-sub" id="summarySub"></p>
+    <div class="hero-actions" id="heroActions"></div>
   </section>
 
+  <div class="stats" id="stats" aria-label="At a glance"></div>
+
+  <div class="today-grid" id="todayGrid">
+
   <section class="card" id="mismatchCard" hidden>
-    <h2>Your documents disagree with your list</h2>
-    <p class="panel-intro">A document says these were stopped, but they're still on your
-      list as current. Only you know which is right.</p>
+    <div class="card-head">
+      <span class="card-ico do" aria-hidden="true">&#10003;</span>
+      <div><h2>To do <span class="count-pill" id="mismatchCount"></span></h2>
+      <p class="card-lede">Your documents say these were stopped, but your list still has
+        them as current. Only you know which is right &mdash; one tap each.</p></div>
+    </div>
     <div id="mismatchList"></div>
   </section>
 
   <section class="card" id="discussCard">
-    <h2>To bring up at your next visit <span id="warnCount" class="badge b-kind" hidden></span></h2>
+    <div class="card-head">
+      <span class="card-ico know" aria-hidden="true">&#128172;</span>
+      <div><h2>To bring up at your next visit <span id="warnCount" class="count-pill" hidden></span></h2>
+      <p class="card-lede">Questions for your doctor or pharmacist. Tap one to see why it matters.</p></div>
+    </div>
     <div id="warnList"></div>
     <div class="warn-ok" id="warnOk" hidden>
       <span>&#9989;</span>
@@ -765,6 +1008,7 @@
     <div id="labList"></div>
   </section>
 
+  </div>
 </div>
 
 <!-- ===================== MEDS ===================== -->
@@ -1500,8 +1744,15 @@ function renderFindings(findings) {
   $('warnCount').hidden = findings.length === 0;
   $('warnCount').textContent = findings.length;
 
-  // One line per item; the explanation opens on tap.
-  list.innerHTML = findings.map(f => {
+  // One line per item, grouped by how much it matters; the explanation opens on tap.
+  const GROUP = { major: 'Important', moderate: 'Worth asking about', info: 'Good to know' };
+  let lastGroup = null;
+  list.innerHTML = findings.map((f, idx) => {
+    const head = f.severity !== lastGroup
+      ? '<div class="sev-group"><span class="sev-dot ' + esc(f.severity) + '" style="margin:0" aria-hidden="true"></span>'
+        + esc(GROUP[f.severity] || '') + '</div>'
+      : '';
+    lastGroup = f.severity;
     let caveat = f.evidence_note + (f.reading_confidence >= 1
       ? ' Based on your confirmed medication list.'
       : ' Based on entries read with ≥' + Math.round(f.reading_confidence * 100) + '% confidence.');
@@ -1509,15 +1760,14 @@ function renderFindings(findings) {
       caveat += ' One of these entries is itself marked "check this" — verify it first.';
     }
     const rec = String(f.recommendation || '').replace(REPEATED_DISCLAIMER, '').trim();
-    return '<details class="discuss">' +
+    return head + '<details class="discuss sev-' + esc(f.severity) + '" data-idx="' + idx + '">' +
       '<summary><span class="sev-dot ' + esc(f.severity) + '" aria-hidden="true"></span>' +
-        '<span style="min-width:0"><div class="discuss-title">' + esc(f.title) +
-          '<span class="discuss-level">' + esc(SEV_WORD[f.severity] || '') + '</span></div>' +
+        '<span style="min-width:0"><div class="discuss-title">' + esc(f.title) + '</div>' +
         '<div class="discuss-who">' + f.involved.map(esc).join(' + ') + '</div></span>' +
         '<span class="chev" aria-hidden="true">&#8250;</span></summary>' +
       '<div class="discuss-body">' +
         '<p>' + esc(f.explanation) + '</p>' +
-        (rec ? '<div class="warn-rec">' + esc(rec) + '</div>' : '') +
+        (rec ? '<div class="discuss-next"><b>What you can do</b>' + esc(rec) + '</div>' : '') +
         '<div class="warn-caveat">' + esc(caveat) + '</div>' +
       '</div></details>';
   }).join('');
@@ -1562,6 +1812,8 @@ let mismatches = [];
 function renderMismatches() {
   mismatches = findMismatches();
   $('mismatchCard').hidden = mismatches.length === 0;
+  $('mismatchCount').textContent = mismatches.length;
+  $('todayGrid').classList.toggle('two', mismatches.length > 0);
   $('mismatchList').innerHTML = mismatches.map(m => {
     const h = m.hits[0];
     const note = (h.extracted.ambiguities || []).find(a => STOPPED_TEXT.test(a)) || 'marked as stopped';
@@ -1571,7 +1823,7 @@ function renderMismatches() {
       '<div class="mm-name">' + esc(m.item.canonical_name || m.item.name) + '</div>' +
       '<div class="mm-why">' + where + ': &ldquo;' + esc(note) + '&rdquo;' + more + '</div>' +
       '<div class="mm-actions">' +
-        '<button class="btn tiny" onclick="setStatus(\'' + m.item.id + '\',\'stopped\')">Mark as stopped</button>' +
+        '<button class="btn tiny primary" onclick="setStatus(\'' + m.item.id + '\',\'stopped\')">Mark as stopped</button>' +
         '<button class="btn tiny" onclick="keepTaking(\'' + m.item.id + '\')">I still take it</button>' +
       '</div></div></div>';
   }).join('');
@@ -1592,23 +1844,72 @@ function renderSummary() {
   const nF = lastFindings.length;
   const nM = mismatches.length;
 
-  if (!active.length && !records.length) {
-    $('summaryLine').innerHTML = 'Nothing here yet. <a data-go="docs">Add your first document</a> to build your list.';
-    $('summarySub').textContent = '';
-  } else {
-    const parts = [];
-    parts.push('<a data-go="meds">' + meds + ' medicine' + (meds === 1 ? '' : 's')
-      + (sups ? ' and ' + sups + ' supplement' + (sups === 1 ? '' : 's') : '') + '</a>');
-    parts.push(nF
-      ? '<a data-go="discussCard">' + nF + ' thing' + (nF === 1 ? '' : 's') + ' to bring up at your next visit</a>'
-      : 'nothing flagged to bring up');
-    if (nM) parts.push('<a data-go="mismatchCard">' + nM + ' record' + (nM === 1 ? '' : 's') + ' to double-check</a>');
-    $('summaryLine').innerHTML = parts.join(' &middot; ');
+  const majors = lastFindings.filter(f => f.severity === 'major');
+  const moderates = lastFindings.filter(f => f.severity === 'moderate');
+  const s = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+  const last = mlItems.map(i => i.updated_at).filter(Boolean).sort().pop();
+  const lastTxt = last ? 'List last changed ' + new Date(last).toLocaleDateString() + '.' : '';
 
-    const last = mlItems.map(i => i.updated_at).filter(Boolean).sort().pop();
-    $('summarySub').textContent = last ? 'List last changed ' + new Date(last).toLocaleDateString() + '.' : '';
+  const PDF = (cls, label) => '<a class="btn ' + cls + '" href="/api/export?format=pdf" download>' + label + '</a>';
+  const GO = (cls, target, label, extra) =>
+    '<button class="btn ' + cls + '" data-go="' + target + '"' + (extra || '') + '>' + label + '</button>';
+
+  // Pick the single most important thing to focus on, in priority order:
+  // a list that disagrees with your documents undermines every check below it,
+  // so it comes before the findings themselves.
+  let tone, eyebrow, title, sub, actions;
+  if (!active.length && !records.length) {
+    tone = 'calm'; eyebrow = 'Getting started';
+    title = 'Add your first document';
+    sub = 'A photo of a pill bottle, a visit note or a pharmacy printout &mdash; your list builds itself from there.';
+    actions = GO('primary', 'docs', 'Add a document');
+  } else if (nM) {
+    const names = mismatches.slice(0, 3).map(m => esc(m.item.canonical_name || m.item.name)).join(' and ');
+    tone = 'attn'; eyebrow = '&#9679; Needs you &middot; about a minute';
+    title = 'Confirm ' + s(nM, 'medicine') + ' your documents say ' + (nM === 1 ? 'was' : 'were') + ' stopped';
+    sub = 'Your list still shows ' + names + ' as current. Telling the app which is right keeps every check below accurate.';
+    actions = GO('primary', 'mismatchCard', 'Review now') + PDF('secondary', 'PDF for your doctor');
+  } else if (majors.length) {
+    const f = majors[0];
+    tone = 'attn'; eyebrow = '&#9679; Worth a call this week';
+    title = 'Ask your pharmacist about ' + esc(f.title.charAt(0).toLowerCase() + f.title.slice(1));
+    sub = esc(f.involved.join(' + ')) + '. Flagged as important &mdash; don\'t change anything before you\'ve talked to them.';
+    actions = GO('primary', 'discussCard', 'See why', ' data-open="' + lastFindings.indexOf(f) + '"') + PDF('secondary', 'PDF for your doctor');
+  } else if (nF) {
+    tone = 'calm'; eyebrow = 'Before your next visit';
+    title = 'You have ' + s(nF, 'thing') + ' to bring up with your doctor';
+    sub = 'Nothing urgent. Bring the one-page summary and go through ' + (nF === 1 ? 'it' : 'them') + ' together. ' + lastTxt;
+    actions = PDF('primary', 'Get the PDF for your doctor') + GO('secondary', 'discussCard', 'Review ' + (nF === 1 ? 'it' : 'them'));
+  } else {
+    tone = 'clear'; eyebrow = '&#10003; All clear';
+    title = 'Nothing new to act on';
+    sub = 'Your ' + s(active.length, 'item') + ' were checked against each other. ' + lastTxt;
+    actions = GO('primary', 'docs', 'Add a document') + PDF('secondary', 'PDF for your doctor');
   }
-  $('todayDot').classList.toggle('on', nM > 0 || lastFindings.some(f => f.severity === 'major'));
+
+  const hero = $('summaryCard');
+  hero.classList.remove('calm', 'attn', 'clear');
+  hero.classList.add(tone);
+  $('heroEyebrow').innerHTML = eyebrow;
+  $('summaryLine').innerHTML = title;
+  $('summarySub').innerHTML = sub;
+  $('heroActions').innerHTML = actions;
+
+  // At-a-glance tiles: the numbers, each a shortcut to its section.
+  const hasData = active.length || records.length;
+  const tile = (cls, target, num, label, note) =>
+    '<button class="stat ' + cls + '" data-go="' + target + '">' +
+      '<span class="stat-num">' + num + '</span><span class="stat-label">' + label + '</span>' +
+      (note ? '<span class="stat-note">' + note + '</span>' : '') + '</button>';
+  $('stats').hidden = !hasData;
+  $('stats').innerHTML = !hasData ? '' :
+    tile('', 'meds', meds, meds === 1 ? 'Medicine' : 'Medicines', sups ? '+ ' + s(sups, 'supplement') : 'on your list') +
+    tile(majors.length ? 'bad' : (moderates.length ? 'warn' : (nF ? '' : 'good')), 'discussCard', nF, 'To bring up',
+      majors.length ? majors.length + ' important' : (nF ? 'at your next visit' : 'nothing flagged')) +
+    tile(nM ? 'warn' : 'good', nM ? 'mismatchCard' : 'meds', nM || '&#10003;', nM ? 'To confirm' : 'Records match',
+      nM ? 'one tap each' : 'documents agree');
+
+  $('todayDot').classList.toggle('on', nM > 0 || majors.length > 0);
 }
 
 document.addEventListener('click', (e) => {
@@ -1619,7 +1920,12 @@ document.addEventListener('click', (e) => {
   if (['today', 'meds', 'ask', 'docs'].includes(target)) { showTab(target); return; }
   showTab('today');
   const el = $(target);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (!el) return;
+  if (go.dataset.open !== undefined) {
+    const d = el.querySelector('details[data-idx="' + go.dataset.open + '"]');
+    if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
 // --- tabs ---

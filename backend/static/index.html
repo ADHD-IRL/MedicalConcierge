@@ -830,6 +830,26 @@
   }
   @media (max-width: 360px) { .stats { grid-template-columns: 1fr 1fr; } }
 
+  /* --- header menu: inline on desktop, a dropdown behind ⋯ on phones --- */
+  .header-menu { display: flex; gap: .5rem; align-items: center; }
+  .menu-toggle { display: none; }
+  @media (max-width: 700px) {
+    /* A blurred, see-through header also blurs the dropdown hanging off it. */
+    header { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+    .menu-toggle {
+      display: inline-grid; place-items: center; width: 40px; height: 40px; padding: 0;
+      font-size: 1.2rem; border-radius: 12px;
+    }
+    .header-menu {
+      display: none; position: absolute; right: .8rem; top: calc(100% + .4rem);
+      flex-direction: column; align-items: stretch; gap: .35rem; min-width: 190px;
+      padding: .5rem; border-radius: 14px; border: 1px solid var(--border);
+      background: var(--surface); box-shadow: var(--elev-3);
+    }
+    .header-menu.open { display: flex; animation: reveal .15s ease-out; }
+    .header-menu .btn { width: 100%; text-align: left; padding: .7rem .85rem; font-size: .9rem; min-height: 44px; }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
@@ -939,9 +959,13 @@
   </div>
   <div class="spacer"></div>
   <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">Checking&hellip;</span></div>
-  <button class="btn tiny" id="helpBtn" title="What this app is, where its information comes from, and how to use it">How this works</button>
-  <a href="/signin.html#account" class="btn tiny" id="accountBtn" title="Change your password or sign out">Account</a>
-  <button class="btn tiny danger" id="resetBtn" title="Download a PDF archive of everything, then erase all data">Start over&hellip;</button>
+  <!-- On phones these fold into a menu so the header stays one slim line. -->
+  <button class="btn tiny menu-toggle" id="menuBtn" aria-expanded="false" aria-controls="headerMenu" aria-label="Menu">&#8943;</button>
+  <div class="header-menu" id="headerMenu">
+    <button class="btn tiny" id="helpBtn" title="What this app is, where its information comes from, and how to use it">How this works</button>
+    <a href="/signin.html#account" class="btn tiny" id="accountBtn" title="Change your password or sign out">Account</a>
+    <button class="btn tiny danger" id="resetBtn" title="Download a PDF archive of everything, then erase all data">Start over&hellip;</button>
+  </div>
 </header>
 
 <div class="banner" id="setupBanner">
@@ -1609,6 +1633,21 @@ function closeSplash() {
   try { localStorage.setItem(SPLASH_KEY, '1'); } catch {}
   $('helpBtn').focus();
 }
+
+// --- header menu (phones) ---
+function setMenu(open) {
+  $('headerMenu').classList.toggle('open', open);
+  $('menuBtn').setAttribute('aria-expanded', String(open));
+}
+$('menuBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  setMenu(!$('headerMenu').classList.contains('open'));
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#headerMenu')) setMenu(false);
+});
+$('headerMenu').addEventListener('click', (e) => { if (e.target.closest('.btn')) setMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
 
 $('splashClose').addEventListener('click', closeSplash);
 $('helpBtn').addEventListener('click', openSplash);

@@ -91,11 +91,112 @@
   .banner code { background: rgba(0,0,0,.08); padding: .05rem .35rem; border-radius: 4px; }
 
   main {
-    max-width: 1100px; margin: 1.25rem auto 3rem; padding: 0 1.25rem;
-    display: grid; grid-template-columns: 360px 1fr; gap: 1.25rem;
-    align-items: start;
+    max-width: 860px; margin: 1rem auto 3rem; padding: 0 1.25rem;
   }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .tab-pane { display: flex; flex-direction: column; gap: 1.1rem; }
+  .tab-pane[hidden] { display: none; }
+
+  /* --- tabs: a bar under the header on desktop, a bottom bar on phones --- */
+  .tabs {
+    max-width: 860px; margin: 1rem auto 0; padding: 0 1.25rem;
+    display: flex; gap: .3rem;
+  }
+  .tabs button {
+    flex: 1; border: 1px solid transparent; background: transparent; color: var(--text-dim);
+    padding: .6rem .5rem; border-radius: 10px; font: inherit; font-size: .9rem; font-weight: 600;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; gap: .4rem;
+  }
+  .tabs button[aria-selected="true"] {
+    background: var(--surface); border-color: var(--border); color: var(--text); box-shadow: var(--shadow);
+  }
+  .tabs .tab-ico { font-size: 1.05rem; line-height: 1; }
+  .tabs .tab-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--warn); display: none;
+  }
+  .tabs .tab-dot.on { display: inline-block; }
+  @media (max-width: 700px) {
+    header { padding: .6rem .9rem; }
+    header .sub, #healthText { display: none; }
+    .tabs {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0;
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: .35rem .4rem calc(.35rem + env(safe-area-inset-bottom));
+    }
+    .tabs button {
+      flex-direction: column; gap: .15rem; font-size: .74rem; padding: .4rem .2rem; min-height: 48px;
+      box-shadow: none !important; border: none !important; background: transparent !important;
+    }
+    .tabs button[aria-selected="true"] { color: var(--accent); }
+    .tabs .tab-ico { font-size: 1.3rem; }
+    body { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+    main { padding: 0 .8rem; }
+    .card { padding: 1rem; }
+  }
+
+  /* --- today summary --- */
+  .summary-line { font-size: 1.05rem; line-height: 1.6; margin: 0; }
+  .summary-line a {
+    color: var(--text); text-decoration: none; font-weight: 650;
+    border-bottom: 1px dashed var(--text-dim); cursor: pointer;
+  }
+  .summary-line a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+  .summary-sub { font-size: .84rem; color: var(--text-dim); margin: .35rem 0 0; }
+  .summary-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: .9rem; }
+  .summary-actions .btn { width: auto; padding: .55rem 1rem; font-size: .86rem; }
+
+  /* --- "to discuss" (findings) --- */
+  .sev-dot {
+    width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; margin-top: .45rem;
+    background: var(--accent);
+  }
+  .sev-dot.major { background: #dc2626; }
+  .sev-dot.moderate { background: #d97706; }
+  details.discuss {
+    border: 1px solid var(--border); border-radius: 10px; margin-bottom: .55rem;
+    background: var(--surface);
+  }
+  details.discuss > summary {
+    list-style: none; cursor: pointer; display: flex; gap: .65rem; padding: .75rem .9rem;
+  }
+  details.discuss > summary::-webkit-details-marker { display: none; }
+  .discuss-title { font-weight: 600; font-size: .93rem; }
+  .discuss-who { font-size: .82rem; color: var(--text-dim); margin-top: .1rem; }
+  .discuss-level { font-size: .74rem; color: var(--text-dim); margin-left: .35rem; font-weight: 500; }
+  .chev { margin-left: auto; color: var(--text-dim); transition: transform .15s; flex-shrink: 0; }
+  details[open] > summary .chev, .ml-item.open .chev { transform: rotate(90deg); }
+  .discuss-body { padding: 0 .9rem .85rem 2.15rem; font-size: .88rem; }
+  .discuss-body p { margin: 0 0 .5rem; color: var(--text-dim); }
+  .discuss-body .warn-rec { margin-top: 0; }
+
+  /* --- records that disagree with the list --- */
+  .mm-item {
+    border: 1px solid var(--border); border-radius: 10px; padding: .75rem .9rem;
+    margin-bottom: .55rem; display: flex; gap: .65rem;
+  }
+  .mm-item .sev-dot { background: var(--warn); }
+  .mm-name { font-weight: 600; font-size: .93rem; }
+  .mm-why { font-size: .84rem; color: var(--text-dim); margin: .15rem 0 .5rem; }
+  .mm-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+  .mm-actions .btn { min-height: 36px; }
+
+  /* --- compact medication rows --- */
+  .ml-row {
+    all: unset; box-sizing: border-box; width: 100%; cursor: pointer;
+    display: flex; align-items: center; gap: .6rem; padding: .7rem .9rem; min-height: 48px;
+  }
+  .ml-row:focus-visible { outline: 2px solid var(--accent); border-radius: 10px; }
+  .ml-row-main { min-width: 0; flex: 1; }
+  .ml-tag {
+    font-size: .72rem; font-weight: 600; color: var(--text-dim); margin-left: .35rem;
+    padding: .05rem .4rem; border-radius: 5px; background: var(--surface-2);
+  }
+  .ml-tag.flag { color: var(--warn); background: var(--warn-soft); }
+  .ml-detail { padding: 0 .9rem .8rem; border-top: 1px dashed var(--border); padding-top: .65rem; }
+  .ml-detail .ml-meta { margin: 0 0 .5rem; }
+  .ml-detail .ml-actions { margin: .3rem 0 0; }
+  .ml-detail .btn.tiny { padding: .4rem .8rem; font-size: .8rem; }
+  .ml-item { padding: 0; }
+  .ml-item .ml-edit { padding: 0 .9rem .8rem; }
 
   .card {
     background: var(--surface);
@@ -499,6 +600,238 @@
   }
   .splash-actions .btn { width: auto; padding: .6rem 1.6rem; }
   .splash-actions small { color: var(--text-dim); font-size: .76rem; }
+
+  /* ================================================================
+     Visual hierarchy layer
+     One focus card says what matters now; tiles give the numbers at a
+     glance; "To do" holds actions, "To bring up" holds things to know.
+     Colour carries meaning (blue = calm, amber = needs you, green =
+     all clear) and gradients/elevation separate levels of importance.
+     ================================================================ */
+  :root {
+    --surface-hi: #ffffff;
+    --glow: rgba(37, 99, 235, .10);
+    --elev-1: 0 1px 2px rgba(16,24,40,.05), 0 1px 3px rgba(16,24,40,.06);
+    --elev-2: 0 4px 12px -2px rgba(16,24,40,.08), 0 2px 4px -2px rgba(16,24,40,.05);
+    --elev-3: 0 18px 40px -12px rgba(37,56,120,.35);
+    --hero-calm: linear-gradient(135deg, #2563eb 0%, #4f46e5 55%, #7c3aed 100%);
+    --hero-attn: linear-gradient(135deg, #b45309 0%, #c2410c 55%, #9f1239 100%);
+    --hero-clear: linear-gradient(135deg, #047857 0%, #0f766e 55%, #0369a1 100%);
+    --tint-major: linear-gradient(90deg, rgba(220,38,38,.10), rgba(220,38,38,0) 70%);
+    --tint-moderate: linear-gradient(90deg, rgba(217,119,6,.10), rgba(217,119,6,0) 70%);
+    --tint-info: linear-gradient(90deg, rgba(37,99,235,.07), rgba(37,99,235,0) 70%);
+    --tint-do: linear-gradient(90deg, rgba(217,119,6,.10), rgba(217,119,6,0) 75%);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-hi: #1f2939;
+      --glow: rgba(91, 141, 239, .16);
+      --elev-1: 0 1px 2px rgba(0,0,0,.35);
+      --elev-2: 0 6px 16px -4px rgba(0,0,0,.5);
+      --elev-3: 0 20px 44px -14px rgba(0,0,0,.7);
+      --hero-calm: linear-gradient(135deg, #1d4ed8 0%, #4338ca 55%, #6d28d9 100%);
+      --hero-attn: linear-gradient(135deg, #92400e 0%, #9a3412 55%, #881337 100%);
+      --hero-clear: linear-gradient(135deg, #065f46 0%, #115e59 55%, #075985 100%);
+      --tint-major: linear-gradient(90deg, rgba(248,113,113,.14), rgba(248,113,113,0) 70%);
+      --tint-moderate: linear-gradient(90deg, rgba(251,191,36,.12), rgba(251,191,36,0) 70%);
+      --tint-info: linear-gradient(90deg, rgba(91,141,239,.12), rgba(91,141,239,0) 70%);
+      --tint-do: linear-gradient(90deg, rgba(251,191,36,.12), rgba(251,191,36,0) 75%);
+    }
+  }
+
+  body {
+    background:
+      radial-gradient(1100px 520px at 50% -260px, var(--glow), transparent 72%),
+      var(--bg);
+    background-attachment: fixed;
+    font-size: clamp(15px, .35vw + 14px, 16px);
+  }
+  header {
+    background: color-mix(in srgb, var(--surface) 82%, transparent);
+    backdrop-filter: saturate(1.4) blur(12px);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+  }
+  .logo { background: var(--hero-calm); box-shadow: 0 4px 12px -4px rgba(79,70,229,.6); }
+
+  .card {
+    background: linear-gradient(180deg, var(--surface-hi), var(--surface));
+    box-shadow: var(--elev-1);
+    border-radius: 16px;
+  }
+  .card h2 { font-size: 1.02rem; letter-spacing: -.01em; }
+  .card-head { display: flex; gap: .8rem; align-items: flex-start; margin-bottom: .9rem; }
+  .card-head h2 { margin: 0; display: flex; align-items: center; gap: .5rem; }
+  .card-lede { margin: .2rem 0 0; font-size: .86rem; color: var(--text-dim); }
+  .card-ico {
+    width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
+    display: grid; place-items: center; font-size: 1rem; color: #fff;
+  }
+  .card-ico.do { background: linear-gradient(135deg, #f59e0b, #d97706); }
+  .card-ico.know { background: var(--hero-calm); }
+  .count-pill {
+    font-size: .74rem; font-weight: 700; min-width: 1.5rem; height: 1.5rem; padding: 0 .45rem;
+    border-radius: 999px; display: inline-grid; place-items: center;
+    background: var(--surface-2); color: var(--text-dim);
+  }
+  .count-pill[hidden] { display: none; }
+
+  .btn {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent));
+    box-shadow: 0 1px 0 rgba(255,255,255,.18) inset, 0 2px 6px -2px rgba(37,99,235,.5);
+    transition: transform .12s, box-shadow .15s, opacity .15s;
+  }
+  .btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 14px -6px rgba(37,99,235,.6); }
+  .btn:active:not(:disabled) { transform: none; }
+  .btn.ghost, .btn.tiny { background: var(--surface); box-shadow: none; }
+  .btn.tiny:hover:not(:disabled), .btn.ghost:hover:not(:disabled) {
+    background: var(--accent-soft); box-shadow: none;
+  }
+  .btn:focus-visible, .stat:focus-visible, summary:focus-visible, .tabs button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 2px;
+  }
+
+  /* --- focus card --- */
+  .hero {
+    position: relative; overflow: hidden; color: #fff;
+    border-radius: 22px; padding: 1.6rem 1.7rem 1.5rem;
+    box-shadow: var(--elev-3);
+    background: var(--hero-calm);
+    transition: background .4s;
+  }
+  .hero.attn { background: var(--hero-attn); box-shadow: 0 18px 40px -14px rgba(180,83,9,.5); }
+  .hero.clear { background: var(--hero-clear); box-shadow: 0 18px 40px -14px rgba(4,120,87,.45); }
+  .hero::before, .hero::after {
+    content: ""; position: absolute; border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(255,255,255,.22), rgba(255,255,255,0) 70%);
+  }
+  .hero::before { width: 360px; height: 360px; right: -120px; top: -170px; }
+  .hero::after { width: 260px; height: 260px; left: -110px; bottom: -150px; opacity: .6; }
+  .hero > * { position: relative; }
+  .hero-eyebrow {
+    display: inline-flex; align-items: center; gap: .4rem;
+    font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    background: rgba(255,255,255,.16); padding: .25rem .6rem; border-radius: 999px;
+  }
+  .hero-title {
+    font-size: clamp(1.3rem, 2.4vw + .6rem, 1.85rem); line-height: 1.22;
+    font-weight: 700; letter-spacing: -.02em; margin: .7rem 0 .35rem; max-width: 34ch;
+  }
+  .hero-sub { margin: 0; font-size: .95rem; opacity: .88; max-width: 60ch; }
+  .hero-actions { display: flex; gap: .6rem; flex-wrap: wrap; margin-top: 1.2rem; }
+  .hero-actions .btn {
+    width: auto; padding: .7rem 1.2rem; font-size: .93rem; border-radius: 12px; min-height: 44px;
+  }
+  .hero-actions .btn.primary {
+    background: #fff; color: #1e293b; box-shadow: 0 6px 16px -6px rgba(0,0,0,.35);
+  }
+  .hero-actions .btn.secondary {
+    background: rgba(255,255,255,.14); color: #fff; box-shadow: none;
+    border: 1px solid rgba(255,255,255,.35);
+  }
+  .hero-actions a { text-decoration: none; }
+  .hero-actions .btn { display: inline-flex; align-items: center; justify-content: center; }
+  .card, details.discuss, .stats { scroll-margin-top: 90px; }
+  .mm-actions .btn.tiny.primary { color: #fff; }
+  .mm-actions .btn.tiny.primary:hover:not(:disabled) {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
+  }
+
+  /* --- at-a-glance tiles --- */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+  .stat {
+    all: unset; box-sizing: border-box; cursor: pointer;
+    border-radius: 16px; padding: .9rem 1rem; border: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--surface-hi), var(--surface));
+    box-shadow: var(--elev-1); transition: transform .12s, box-shadow .15s, border-color .15s;
+    display: flex; flex-direction: column; gap: .15rem; min-height: 92px;
+  }
+  .stat:hover { transform: translateY(-2px); box-shadow: var(--elev-2); }
+  .stat-num { font-size: 1.7rem; font-weight: 750; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .stat-label { font-size: .82rem; color: var(--text-dim); font-weight: 600; }
+  .stat-note { font-size: .74rem; color: var(--text-dim); }
+  .stat.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); background: var(--tint-do), linear-gradient(180deg, var(--surface-hi), var(--surface)); }
+  .stat.warn .stat-num { color: var(--warn); }
+  .stat.bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+  .stat.bad .stat-num { color: var(--bad); }
+  .stat.good .stat-num { color: var(--good); }
+
+  /* --- today layout --- */
+  .today-grid { display: grid; gap: 1.1rem; align-items: start; }
+  @media (min-width: 1024px) {
+    .today-grid.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
+    .today-grid.two #mismatchCard { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 84px; }
+    .today-grid.two #discussCard, .today-grid.two #labCard { grid-column: 2; }
+  }
+
+  /* --- to do --- */
+  .mm-item {
+    background: var(--tint-do); border-color: color-mix(in srgb, var(--warn) 30%, var(--border));
+    border-radius: 12px; padding: .85rem .95rem;
+  }
+  .mm-actions .btn { min-height: 40px; padding: .45rem .9rem; font-size: .84rem; }
+  .mm-actions .btn.primary {
+    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 86%, #fff), var(--accent));
+    color: #fff; border: none;
+  }
+
+  /* --- to bring up --- */
+  .sev-group {
+    font-size: .72rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase;
+    color: var(--text-dim); margin: 1rem 0 .45rem; display: flex; align-items: center; gap: .45rem;
+  }
+  .sev-group:first-child { margin-top: 0; }
+  details.discuss { border-radius: 12px; transition: box-shadow .15s, border-color .15s; }
+  details.discuss.sev-major { background: var(--tint-major); border-color: color-mix(in srgb, #dc2626 35%, var(--border)); }
+  details.discuss.sev-moderate { background: var(--tint-moderate); }
+  details.discuss.sev-info { background: var(--tint-info); }
+  details.discuss:hover { box-shadow: var(--elev-2); }
+  details.discuss[open] { box-shadow: var(--elev-2); }
+  details.discuss[open] .discuss-body { animation: reveal .18s ease-out; }
+  @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+  .discuss-next {
+    margin-top: .2rem; padding: .6rem .75rem; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--border); font-size: .88rem;
+  }
+  .discuss-next b { display: block; font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); margin-bottom: .15rem; }
+
+  /* --- meds: two columns on wide screens --- */
+  @media (min-width: 1000px) {
+    #mlList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; align-items: start; }
+    #mlList .ml-item { margin: 0; }
+  }
+  .ml-item { border-radius: 12px; transition: box-shadow .15s, border-color .15s; }
+  .ml-item:hover { box-shadow: var(--elev-2); }
+  .ml-item.open { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); box-shadow: var(--elev-2); }
+
+  /* --- wider canvas on desktop for Today and Meds --- */
+  main { max-width: 1120px; }
+  .tabs { max-width: 1120px; }
+  .tab-pane[data-pane="ask"], .tab-pane[data-pane="docs"] { max-width: 860px; margin: 0 auto; }
+
+  /* --- tab bar --- */
+  .tabs button[aria-selected="true"] { background: linear-gradient(180deg, var(--surface-hi), var(--surface)); }
+  @media (max-width: 700px) {
+    .tabs {
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: saturate(1.4) blur(14px); -webkit-backdrop-filter: saturate(1.4) blur(14px);
+      box-shadow: 0 -6px 20px -10px rgba(0,0,0,.25);
+    }
+    .tabs button[aria-selected="true"] .tab-ico {
+      background: var(--accent-soft); border-radius: 999px; padding: .15rem .9rem;
+    }
+    .hero { padding: 1.25rem 1.2rem 1.2rem; border-radius: 18px; }
+    .hero-actions .btn { flex: 1 1 auto; }
+    .stats { gap: .5rem; }
+    .stat { padding: .7rem .75rem; min-height: 80px; border-radius: 14px; }
+    .stat-num { font-size: 1.4rem; }
+    .stat-label { font-size: .76rem; }
+    .stat-note { display: none; }
+  }
+  @media (max-width: 360px) { .stats { grid-template-columns: 1fr 1fr; } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
@@ -614,40 +947,72 @@
   Close this window, run the launcher again, and paste your key when asked (or edit <code>backend\.env</code>).
 </div>
 
+<nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
+  <button role="tab" data-tab="today" aria-selected="true"><span class="tab-ico" aria-hidden="true">&#9737;</span><span>Today</span><span class="tab-dot" id="todayDot"></span></button>
+  <button role="tab" data-tab="meds" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#9776;</span><span>Meds</span></button>
+  <button role="tab" data-tab="ask" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128172;</span><span>Ask</span></button>
+  <button role="tab" data-tab="docs" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128196;</span><span>Documents</span></button>
+</nav>
+
 <main>
-  <section class="card" id="chatCard">
-    <h2>Ask about your record</h2>
-    <div class="chat-log" id="chatLog"></div>
-    <form class="chat-form" id="chatForm">
-      <input type="text" id="chatInput" autocomplete="off" maxlength="4000"
-        placeholder="Ask anything, or tell me what happened at an appointment&hellip;" />
-      <button class="btn" type="submit" id="chatSend">Ask</button>
-    </form>
-    <div class="warn-note">
-      Answers come from your own records, with the sources shown. It can't tell you to start,
-      stop or change anything &mdash; questions like that get turned into something to ask your
-      pharmacist or prescriber. <a href="#" id="chatClear">Clear this conversation</a>
-    </div>
+
+<!-- ===================== TODAY ===================== -->
+<div class="tab-pane" data-pane="today">
+
+  <!-- The one thing to focus on right now. Its colour follows the state:
+       calm blue, warm amber when something needs you, green when all clear. -->
+  <section class="hero calm" id="summaryCard" aria-live="polite">
+    <div class="hero-eyebrow" id="heroEyebrow">Today</div>
+    <h2 class="hero-title" id="summaryLine">Loading your record&hellip;</h2>
+    <p class="hero-sub" id="summarySub"></p>
+    <div class="hero-actions" id="heroActions"></div>
   </section>
 
-  <section class="card">
-    <h2>Add a document</h2>
-    <p style="font-size:.8rem; color:var(--text-dim); margin:0 0 .8rem;">
-      Medicines <em>and</em> supplements are found automatically &mdash; printed,
-      handwritten, or bottle photos, no need to say which.
-    </p>
+  <div class="stats" id="stats" aria-label="At a glance"></div>
 
-    <div class="drop" id="drop">
-      <span class="big">&#128228;</span>
-      <span id="dropText">Drag a file here, or click to choose<br /><small>PDF, JPG, PNG or WebP</small></span>
+  <div class="today-grid" id="todayGrid">
+
+  <section class="card" id="mismatchCard" hidden>
+    <div class="card-head">
+      <span class="card-ico do" aria-hidden="true">&#10003;</span>
+      <div><h2>To do <span class="count-pill" id="mismatchCount"></span></h2>
+      <p class="card-lede">Your documents say these were stopped, but your list still has
+        them as current. Only you know which is right &mdash; one tap each.</p></div>
     </div>
-    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden />
-
-    <button class="btn" id="uploadBtn">Read this document</button>
-    <div class="status" id="status"></div>
+    <div id="mismatchList"></div>
   </section>
 
-  <div class="col">
+  <section class="card" id="discussCard">
+    <div class="card-head">
+      <span class="card-ico know" aria-hidden="true">&#128172;</span>
+      <div><h2>To bring up at your next visit <span id="warnCount" class="count-pill" hidden></span></h2>
+      <p class="card-lede">Questions for your doctor or pharmacist. Tap one to see why it matters.</p></div>
+    </div>
+    <div id="warnList"></div>
+    <div class="warn-ok" id="warnOk" hidden>
+      <span>&#9989;</span>
+      <span>Nothing flagged between your current medicines and supplements.</span>
+    </div>
+    <div class="empty" id="warnEmpty">
+      <span class="big">&#128737;&#65039;</span>
+      Add your medicines and supplements and they'll be checked against each other automatically.
+    </div>
+    <div class="warn-note">A starter screen against well-documented interactions, duplicate
+      therapies and nutrient depletions &mdash; not a complete check. Nothing here is an
+      instruction: don't start, stop or change anything without your doctor or pharmacist.</div>
+  </section>
+
+  <section class="card" id="labCard" hidden>
+    <h2>Lab results <span class="badge b-kind" id="labCount"></span></h2>
+    <p class="panel-intro">Read from the documents you uploaded.</p>
+    <div id="labList"></div>
+  </section>
+
+  </div>
+</div>
+
+<!-- ===================== MEDS ===================== -->
+<div class="tab-pane" data-pane="meds" hidden>
 
   <section class="card">
     <h2>Medication list <span class="badge b-kind" id="mlCount"></span></h2>
@@ -657,13 +1022,14 @@
       <button class="btn tiny" id="compareBtn">Compare to baseline</button>
       <button class="btn tiny" id="newBaselineBtn">Set new baseline</button>
       <div class="spacer"></div>
-      <label style="font-size:.76rem; display:flex; align-items:center; gap:.3rem; margin:0;">
+      <label style="font-size:.78rem; display:flex; align-items:center; gap:.3rem; margin:0;">
         <input type="checkbox" id="showStopped" checked style="width:auto;" /> show stopped
       </label>
     </div>
 
     <div class="diff-panel" id="diffPanel" hidden></div>
 
+    <p class="summary-sub" style="margin:0 0 .7rem">Tap a medicine to edit it, stop it, or see its history.</p>
     <div id="mlList"></div>
     <div class="empty" id="mlEmpty">
       <span class="big">&#128221;</span>
@@ -683,39 +1049,33 @@
     <div class="status" id="mlStatus"></div>
   </section>
 
-  <section class="card">
-    <h2>Warnings &amp; recommendations <span id="warnCount" class="badge b-bad" hidden></span></h2>
-    <div id="warnList"></div>
-    <div class="warn-ok" id="warnOk" hidden>
-      <span>&#9989;</span>
-      <span>No interactions found between your current records.</span>
-    </div>
-    <div class="empty" id="warnEmpty">
-      <span class="big">&#128737;&#65039;</span>
-      Add your medicines and supplements and they'll be checked against each other automatically.
-    </div>
-    <div class="warn-note">Screened against a built-in list of well-documented drug&ndash;drug,
-      drug&ndash;supplement, and vitamin/mineral interactions, duplicate therapies, and nutrient
-      depletions. This is a starter screen, not a complete check &mdash; your pharmacist can run a
-      full one. Never stop a medicine without talking to your doctor.</div>
-  </section>
+</div>
 
-  <section class="card" id="labCard" hidden>
-    <h2>Lab results <span class="badge b-kind" id="labCount"></span></h2>
-    <p class="panel-intro">Read from the documents you uploaded. The panel reasons about
-      kidney and liver function, anticoagulation and thyroid levels &mdash; without these
-      numbers several of its experts can only say what they're assuming.</p>
-    <div id="labList"></div>
+<!-- ===================== ASK ===================== -->
+<div class="tab-pane" data-pane="ask" hidden>
+
+  <section class="card" id="chatCard">
+    <h2>Ask about your record</h2>
+    <div class="chat-log" id="chatLog"></div>
+    <form class="chat-form" id="chatForm">
+      <input type="text" id="chatInput" autocomplete="off" maxlength="4000"
+        placeholder="Ask anything, or tell me what happened at an appointment&hellip;" />
+      <button class="btn" type="submit" id="chatSend">Ask</button>
+    </form>
+    <div class="warn-note">
+      Answers come from your own records, with the sources shown. It can't tell you to start,
+      stop or change anything &mdash; questions like that get turned into something to ask your
+      pharmacist or prescriber. <a href="#" id="chatClear">Clear this conversation</a>
+    </div>
   </section>
 
   <section class="card" id="panelCard">
-    <h2>Expert panel review <span class="badge b-kind" id="panelBadge" hidden></span></h2>
+    <h2>Deep review <span style="font-weight:500; color:var(--text-dim)">(optional)</span> <span class="badge b-kind" id="panelBadge" hidden></span></h2>
     <p class="panel-intro">
-      A panel of subject-matter experts &mdash; pharmacists, organ-system specialists, a
-      deprescribing voice, a skeptic who argues most warnings are noise, and someone speaking
-      from lived experience &mdash; reviews your list independently, argues with each other,
-      and reports what they <em>couldn't</em> agree on. This is separate from the warnings
-      above, which come from a fixed reference table rather than from reasoning.
+      A simulated panel of experts &mdash; pharmacists, organ-system specialists, a
+      deprescribing voice, a skeptic, and someone speaking from lived experience &mdash; reviews
+      your list, argues, and reports what they <em>couldn't</em> agree on. Separate from the
+      reference-list check on the Today tab.
     </p>
     <textarea id="panelNote" maxlength="4000"
       placeholder="Optional &mdash; anything you've noticed? e.g. &quot;exhausted since the new prescription in March&quot; or &quot;bruising more easily lately&quot;. The panel reads this."></textarea>
@@ -740,8 +1100,30 @@
     </div>
   </section>
 
+</div>
+
+<!-- ===================== DOCUMENTS ===================== -->
+<div class="tab-pane" data-pane="docs" hidden>
+
   <section class="card">
-    <h2>Your records</h2>
+    <h2>Add a document</h2>
+    <p style="font-size:.84rem; color:var(--text-dim); margin:0 0 .8rem;">
+      Medicines <em>and</em> supplements are found automatically &mdash; printed,
+      handwritten, or bottle photos, no need to say which.
+    </p>
+
+    <div class="drop" id="drop">
+      <span class="big">&#128228;</span>
+      <span id="dropText">Drag a file here, or click to choose<br /><small>PDF, JPG, PNG or WebP</small></span>
+    </div>
+    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden />
+
+    <button class="btn" id="uploadBtn">Read this document</button>
+    <div class="status" id="status"></div>
+  </section>
+
+  <section class="card">
+    <h2>Everything read from your documents</h2>
 
     <div class="toolbar">
       <button class="chip active" data-filter="all">All <span class="count" id="cAll"></span></button>
@@ -749,7 +1131,6 @@
       <button class="chip" data-filter="supplement">Supplements <span class="count" id="cSup"></span></button>
       <button class="chip" data-filter="review">Needs review <span class="count" id="cRev"></span></button>
       <div class="spacer"></div>
-      <a href="/api/export?format=pdf" download><button class="btn mini">&#128424;&#65039; PDF for your doctor</button></a>
       <a href="/api/export?format=csv" download><button class="btn ghost">CSV</button></a>
       <a href="/api/export?format=json" download><button class="btn ghost">JSON</button></a>
     </div>
@@ -757,11 +1138,12 @@
     <div id="list"></div>
     <div class="empty" id="empty" hidden>
       <span class="big">&#128203;</span>
-      Nothing here yet.<br />Add your first document on the left — a photo of a pill bottle works great.
+      Nothing here yet.<br />Add your first document above &mdash; a photo of a pill bottle works great.
     </div>
   </section>
 
-  </div>
+</div>
+
 </main>
 
 <footer>
@@ -1332,14 +1714,17 @@ function render() {
       (notes ? '<div class="rec-notes">&#9888;&#65039; ' + notes + '</div>' : '') +
     '</div>';
   }).join('');
+  renderMismatches(); renderSummary();
 }
 
 // --- warnings & recommendations ---
-const SEV_LABEL = {
-  major: '<span class="badge b-bad">MAJOR</span>',
-  moderate: '<span class="badge b-warn">MODERATE</span>',
-  info: '<span class="badge b-kind">FYI</span>',
-};
+// Severity is carried by a small coloured dot plus a quiet word, not a shouted badge.
+const SEV_WORD = { major: 'important', moderate: 'worth asking', info: 'for your information' };
+let lastFindings = [];
+
+// Every rule's recommendation ends with the same "don't change anything on your own"
+// sentence. It is said once under the list instead of in every card.
+const REPEATED_DISCLAIMER = /\s*Do not stop or change anything on your own[^.]*\.?/i;
 
 async function loadFindings() {
   try {
@@ -1351,32 +1736,212 @@ async function loadFindings() {
 
 function renderFindings(findings) {
   const list = $('warnList');
-  const majors = findings.filter(f => f.severity === 'major').length;
+  lastFindings = findings;
+  const hasData = records.length > 0 || mlItems.length > 0;
 
-  $('warnEmpty').hidden = records.length > 0 || findings.length > 0;
-  $('warnOk').hidden = !(records.length > 0 && findings.length === 0);
+  $('warnEmpty').hidden = hasData || findings.length > 0;
+  $('warnOk').hidden = !(hasData && findings.length === 0);
   $('warnCount').hidden = findings.length === 0;
-  $('warnCount').textContent = majors > 0
-    ? findings.length + ' found · ' + majors + ' major'
-    : findings.length + ' found';
+  $('warnCount').textContent = findings.length;
 
-  list.innerHTML = findings.map(f => {
+  // One line per item, grouped by how much it matters; the explanation opens on tap.
+  const GROUP = { major: 'Important', moderate: 'Worth asking about', info: 'Good to know' };
+  let lastGroup = null;
+  list.innerHTML = findings.map((f, idx) => {
+    const head = f.severity !== lastGroup
+      ? '<div class="sev-group"><span class="sev-dot ' + esc(f.severity) + '" style="margin:0" aria-hidden="true"></span>'
+        + esc(GROUP[f.severity] || '') + '</div>'
+      : '';
+    lastGroup = f.severity;
     let caveat = f.evidence_note + (f.reading_confidence >= 1
       ? ' Based on your confirmed medication list.'
       : ' Based on entries read with ≥' + Math.round(f.reading_confidence * 100) + '% confidence.');
     if (f.needs_record_review) {
-      caveat += ' ⚠️ One of these entries is itself marked "check this" — verify it first.';
+      caveat += ' One of these entries is itself marked "check this" — verify it first.';
     }
-    return '<div class="warn-item sev-' + esc(f.severity) + '">' +
-      '<div class="warn-head">' + SEV_LABEL[f.severity] +
-        '<span class="warn-title">' + esc(f.title) + '</span></div>' +
-      '<div class="warn-involves">Involves: <strong>' + f.involved.map(esc).join('</strong> + <strong>') + '</strong></div>' +
-      '<div class="warn-body">' + esc(f.explanation) + '</div>' +
-      '<div class="warn-rec">&#128161; ' + esc(f.recommendation) + '</div>' +
-      '<div class="warn-caveat">' + esc(caveat) + '</div>' +
-    '</div>';
+    const rec = String(f.recommendation || '').replace(REPEATED_DISCLAIMER, '').trim();
+    return head + '<details class="discuss sev-' + esc(f.severity) + '" data-idx="' + idx + '">' +
+      '<summary><span class="sev-dot ' + esc(f.severity) + '" aria-hidden="true"></span>' +
+        '<span style="min-width:0"><div class="discuss-title">' + esc(f.title) + '</div>' +
+        '<div class="discuss-who">' + f.involved.map(esc).join(' + ') + '</div></span>' +
+        '<span class="chev" aria-hidden="true">&#8250;</span></summary>' +
+      '<div class="discuss-body">' +
+        '<p>' + esc(f.explanation) + '</p>' +
+        (rec ? '<div class="discuss-next"><b>What you can do</b>' + esc(rec) + '</div>' : '') +
+        '<div class="warn-caveat">' + esc(caveat) + '</div>' +
+      '</div></details>';
+  }).join('');
+  renderSummary();
+}
+
+// --- records that disagree with the list ---
+// A document can say a medicine was stopped ("D/C per provider") while it is still
+// active on the list. The reading is shown, never acted on: the person decides.
+const STOPPED_TEXT = /\bD\s*\/\s*C\b|discontinu|\bstopped\b|no longer tak/i;
+const MM_DISMISS_KEY = 'mc_mismatch_kept';
+
+function mmDismissed() {
+  try { return JSON.parse(localStorage.getItem(MM_DISMISS_KEY) || '{}'); } catch { return {}; }
+}
+
+function recordMentionsItem(r, i) {
+  const recText = [r.extracted.name_as_written, r.normalization.canonical_name, r.normalization.ingredient_name]
+    .filter(Boolean).join(' | ').toLowerCase();
+  const keys = [i.ingredient_name, i.name.replace(/\(.*?\)/g, '').trim()]
+    .filter(k => k && k.length > 3).map(k => k.toLowerCase());
+  if (keys.some(k => recText.includes(k))) return true;
+  const ing = (r.normalization.ingredient_name || '').toLowerCase();
+  return ing.length > 3 && (i.canonical_name || i.name).toLowerCase().includes(ing);
+}
+
+function findMismatches() {
+  const kept = mmDismissed();
+  const out = [];
+  for (const i of mlItems) {
+    if (i.status !== 'active' || kept[i.id]) continue;
+    const hits = records.filter(r =>
+      STOPPED_TEXT.test((r.extracted.ambiguities || []).join(' ') + ' ' + (r.extracted.raw_text || ''))
+      && recordMentionsItem(r, i));
+    if (hits.length) out.push({ item: i, hits });
+  }
+  return out;
+}
+
+let mismatches = [];
+
+function renderMismatches() {
+  mismatches = findMismatches();
+  $('mismatchCard').hidden = mismatches.length === 0;
+  $('mismatchCount').textContent = mismatches.length;
+  $('todayGrid').classList.toggle('two', mismatches.length > 0);
+  $('mismatchList').innerHTML = mismatches.map(m => {
+    const h = m.hits[0];
+    const note = (h.extracted.ambiguities || []).find(a => STOPPED_TEXT.test(a)) || 'marked as stopped';
+    const where = [h.source_filename, h.extracted.date_documented].filter(Boolean).map(esc).join(', ');
+    const more = m.hits.length > 1 ? ' (and ' + (m.hits.length - 1) + ' more mention' + (m.hits.length > 2 ? 's' : '') + ')' : '';
+    return '<div class="mm-item"><span class="sev-dot" aria-hidden="true"></span><div style="min-width:0">' +
+      '<div class="mm-name">' + esc(m.item.canonical_name || m.item.name) + '</div>' +
+      '<div class="mm-why">' + where + ': &ldquo;' + esc(note) + '&rdquo;' + more + '</div>' +
+      '<div class="mm-actions">' +
+        '<button class="btn tiny primary" onclick="setStatus(\'' + m.item.id + '\',\'stopped\')">Mark as stopped</button>' +
+        '<button class="btn tiny" onclick="keepTaking(\'' + m.item.id + '\')">I still take it</button>' +
+      '</div></div></div>';
   }).join('');
 }
+
+window.keepTaking = (id) => {
+  const kept = mmDismissed();
+  kept[id] = 1;
+  try { localStorage.setItem(MM_DISMISS_KEY, JSON.stringify(kept)); } catch {}
+  renderMismatches(); renderMedList();
+};
+
+// --- today summary ---
+function renderSummary() {
+  const active = mlItems.filter(i => i.status === 'active');
+  const meds = active.filter(i => i.kind === 'medicine').length;
+  const sups = active.length - meds;
+  const nF = lastFindings.length;
+  const nM = mismatches.length;
+
+  const majors = lastFindings.filter(f => f.severity === 'major');
+  const moderates = lastFindings.filter(f => f.severity === 'moderate');
+  const s = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'));
+  const last = mlItems.map(i => i.updated_at).filter(Boolean).sort().pop();
+  const lastTxt = last ? 'List last changed ' + new Date(last).toLocaleDateString() + '.' : '';
+
+  const PDF = (cls, label) => '<a class="btn ' + cls + '" href="/api/export?format=pdf" download>' + label + '</a>';
+  const GO = (cls, target, label, extra) =>
+    '<button class="btn ' + cls + '" data-go="' + target + '"' + (extra || '') + '>' + label + '</button>';
+
+  // Pick the single most important thing to focus on, in priority order:
+  // a list that disagrees with your documents undermines every check below it,
+  // so it comes before the findings themselves.
+  let tone, eyebrow, title, sub, actions;
+  if (!active.length && !records.length) {
+    tone = 'calm'; eyebrow = 'Getting started';
+    title = 'Add your first document';
+    sub = 'A photo of a pill bottle, a visit note or a pharmacy printout &mdash; your list builds itself from there.';
+    actions = GO('primary', 'docs', 'Add a document');
+  } else if (nM) {
+    const names = mismatches.slice(0, 3).map(m => esc(m.item.canonical_name || m.item.name)).join(' and ');
+    tone = 'attn'; eyebrow = '&#9679; Needs you &middot; about a minute';
+    title = 'Confirm ' + s(nM, 'medicine') + ' your documents say ' + (nM === 1 ? 'was' : 'were') + ' stopped';
+    sub = 'Your list still shows ' + names + ' as current. Telling the app which is right keeps every check below accurate.';
+    actions = GO('primary', 'mismatchCard', 'Review now') + PDF('secondary', 'PDF for your doctor');
+  } else if (majors.length) {
+    const f = majors[0];
+    tone = 'attn'; eyebrow = '&#9679; Worth a call this week';
+    title = 'Ask your pharmacist about ' + esc(f.title.charAt(0).toLowerCase() + f.title.slice(1));
+    sub = esc(f.involved.join(' + ')) + '. Flagged as important &mdash; don\'t change anything before you\'ve talked to them.';
+    actions = GO('primary', 'discussCard', 'See why', ' data-open="' + lastFindings.indexOf(f) + '"') + PDF('secondary', 'PDF for your doctor');
+  } else if (nF) {
+    tone = 'calm'; eyebrow = 'Before your next visit';
+    title = 'You have ' + s(nF, 'thing') + ' to bring up with your doctor';
+    sub = 'Nothing urgent. Bring the one-page summary and go through ' + (nF === 1 ? 'it' : 'them') + ' together. ' + lastTxt;
+    actions = PDF('primary', 'Get the PDF for your doctor') + GO('secondary', 'discussCard', 'Review ' + (nF === 1 ? 'it' : 'them'));
+  } else {
+    tone = 'clear'; eyebrow = '&#10003; All clear';
+    title = 'Nothing new to act on';
+    sub = 'Your ' + s(active.length, 'item') + ' were checked against each other. ' + lastTxt;
+    actions = GO('primary', 'docs', 'Add a document') + PDF('secondary', 'PDF for your doctor');
+  }
+
+  const hero = $('summaryCard');
+  hero.classList.remove('calm', 'attn', 'clear');
+  hero.classList.add(tone);
+  $('heroEyebrow').innerHTML = eyebrow;
+  $('summaryLine').innerHTML = title;
+  $('summarySub').innerHTML = sub;
+  $('heroActions').innerHTML = actions;
+
+  // At-a-glance tiles: the numbers, each a shortcut to its section.
+  const hasData = active.length || records.length;
+  const tile = (cls, target, num, label, note) =>
+    '<button class="stat ' + cls + '" data-go="' + target + '">' +
+      '<span class="stat-num">' + num + '</span><span class="stat-label">' + label + '</span>' +
+      (note ? '<span class="stat-note">' + note + '</span>' : '') + '</button>';
+  $('stats').hidden = !hasData;
+  $('stats').innerHTML = !hasData ? '' :
+    tile('', 'meds', meds, meds === 1 ? 'Medicine' : 'Medicines', sups ? '+ ' + s(sups, 'supplement') : 'on your list') +
+    tile(majors.length ? 'bad' : (moderates.length ? 'warn' : (nF ? '' : 'good')), 'discussCard', nF, 'To bring up',
+      majors.length ? majors.length + ' important' : (nF ? 'at your next visit' : 'nothing flagged')) +
+    tile(nM ? 'warn' : 'good', nM ? 'mismatchCard' : 'meds', nM || '&#10003;', nM ? 'To confirm' : 'Records match',
+      nM ? 'one tap each' : 'documents agree');
+
+  $('todayDot').classList.toggle('on', nM > 0 || majors.length > 0);
+}
+
+document.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]');
+  if (!go) return;
+  e.preventDefault();
+  const target = go.dataset.go;
+  if (['today', 'meds', 'ask', 'docs'].includes(target)) { showTab(target); return; }
+  showTab('today');
+  const el = $(target);
+  if (!el) return;
+  if (go.dataset.open !== undefined) {
+    const d = el.querySelector('details[data-idx="' + go.dataset.open + '"]');
+    if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+// --- tabs ---
+const TABS = ['today', 'meds', 'ask', 'docs'];
+function showTab(name, { keepScroll = false } = {}) {
+  if (!TABS.includes(name)) name = 'today';
+  document.querySelectorAll('.tab-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
+  document.querySelectorAll('#tabs [data-tab]').forEach(b =>
+    b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+  if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+  if (!keepScroll) window.scrollTo(0, 0);
+}
+document.querySelectorAll('#tabs [data-tab]').forEach(b =>
+  b.addEventListener('click', () => showTab(b.dataset.tab)));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1), { keepScroll: true });
 
 // --- medication list ---
 let mlItems = [];
@@ -1405,45 +1970,65 @@ function renderMedList() {
     '<option value="' + b.id + '">' + esc(b.name) + ' (' + new Date(b.created_at).toLocaleDateString() + ', ' + b.item_count + (b.item_count === 1 ? ' item' : ' items') + ')</option>'
   ).join('') || '<option value="">no baseline yet</option>';
 
+  const flagged = new Set(findMismatches().map(m => m.item.id));
+
+  // Each row shows only what you need at a glance; actions open on tap, so the
+  // list isn't a wall of repeated Edit / Stop / History buttons.
   $('mlList').innerHTML = shown.map(i => {
     const name = i.canonical_name || i.name;
     const raw = i.canonical_name && i.canonical_name.toLowerCase() !== i.name.toLowerCase()
-      ? '<span class="rec-raw">entered as &ldquo;' + esc(i.name) + '&rdquo;</span>' : '';
+      ? 'Entered as &ldquo;' + esc(i.name) + '&rdquo;' : '';
     const meta = [i.dosage, i.frequency].filter(Boolean).map(esc).join(' &middot; ');
+    const tags =
+      (i.kind === 'supplement' ? '<span class="ml-tag">supplement</span>' : '') +
+      (i.status !== 'active' ? '<span class="ml-tag">stopped</span>' : '') +
+      (flagged.has(i.id) ? '<span class="ml-tag flag">a document says stopped</span>' : '');
+    const open = openRowId === i.id || editingId === i.id;
+
+    let html = '<div class="ml-item ' + i.status + (open ? ' open' : '') + '">' +
+      '<button class="ml-row" aria-expanded="' + open + '" onclick="toggleRow(\'' + i.id + '\')">' +
+        '<span class="ml-row-main"><span class="ml-name">' + esc(name) + '</span>' + tags +
+        (meta ? '<div class="ml-meta">' + meta + '</div>' : '') +
+        (i.notes ? '<div class="ml-meta">' + esc(i.notes) + '</div>' : '') +
+        '</span><span class="chev" aria-hidden="true">&#8250;</span></button>';
 
     if (editingId === i.id) {
-      return '<div class="ml-item"><div class="ml-head"><span class="ml-name">' + esc(name) + '</span></div>' +
-        '<div class="ml-edit">' +
+      html += '<div class="ml-edit">' +
         '<input id="ed-dosage" placeholder="Dose" value="' + esc(i.dosage || '') + '" />' +
         '<input id="ed-frequency" placeholder="How often" value="' + esc(i.frequency || '') + '" />' +
         '<input id="ed-notes" class="full" placeholder="Notes (e.g. \'per Dr. Chen 7/3\')" value="' + esc(i.notes || '') + '" />' +
         '<button class="btn mini" onclick="saveEdit(\'' + i.id + '\')">Save</button>' +
         '<button class="btn tiny" onclick="cancelEdit()">Cancel</button>' +
-        '</div></div>';
+        '</div>';
+    } else if (open) {
+      html += '<div class="ml-detail">' +
+        (raw ? '<div class="ml-meta">' + raw + '</div>' : '') +
+        '<div class="ml-actions">' +
+          '<button class="btn tiny" onclick="startEdit(\'' + i.id + '\')">Edit</button>' +
+          (i.status === 'active'
+            ? '<button class="btn tiny danger" onclick="setStatus(\'' + i.id + '\',\'stopped\')">Mark as stopped</button>'
+            : '<button class="btn tiny" onclick="setStatus(\'' + i.id + '\',\'active\')">Restart</button>') +
+          '<button class="btn tiny" onclick="toggleHistory(\'' + i.id + '\')">History</button>' +
+        '</div>' +
+        '<div class="ml-history" id="hist-' + i.id + '" hidden></div>' +
+        '</div>';
     }
-
-    let html = '<div class="ml-item ' + i.status + '"><div class="ml-head">' +
-      '<span class="ml-name">' + esc(name) + '</span>' + raw +
-      '<span class="badge b-kind">' + esc(i.kind) + '</span>' +
-      '<span class="chip-status ' + i.status + '">' + (i.status === 'active' ? 'ACTIVE' : 'STOPPED') + '</span>' +
-      '<span class="ml-actions">' +
-      '<button class="btn tiny" onclick="startEdit(\'' + i.id + '\')">Edit</button>' +
-      (i.status === 'active'
-        ? '<button class="btn tiny danger" onclick="setStatus(\'' + i.id + '\',\'stopped\')">Stop</button>'
-        : '<button class="btn tiny" onclick="setStatus(\'' + i.id + '\',\'active\')">Restart</button>') +
-      '<button class="btn tiny" onclick="toggleHistory(\'' + i.id + '\')">History</button>' +
-      '</span></div>' +
-      (meta ? '<div class="ml-meta">' + meta + '</div>' : '') +
-      (i.notes ? '<div class="ml-meta">' + esc(i.notes) + '</div>' : '') +
-      '<div class="ml-history" id="hist-' + i.id + '" hidden></div>' +
-      '</div>';
-    return html;
+    return html + '</div>';
   }).join('');
 
-  if (historyOpenId) { fillHistory(historyOpenId); }
+  if (historyOpenId && historyOpenId === openRowId) { fillHistory(historyOpenId); }
+  renderMismatches();
+  renderSummary();
 }
 
-window.startEdit = (id) => { editingId = id; renderMedList(); };
+let openRowId = null;
+window.toggleRow = (id) => {
+  if (editingId === id) return;
+  openRowId = openRowId === id ? null : id;
+  editingId = null;
+  renderMedList();
+};
+window.startEdit = (id) => { editingId = id; openRowId = id; renderMedList(); };
 window.cancelEdit = () => { editingId = null; renderMedList(); };
 
 window.saveEdit = async (id) => {

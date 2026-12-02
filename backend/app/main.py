@@ -1,10 +1,14 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
+from app import backup
 from app.api.routes import router
+from app.config import get_settings
 from app.auth.guard import AuthGuard, announce_setup_if_needed
 from app.auth.routes import router as auth_router
 
@@ -13,7 +17,15 @@ from app.auth.routes import router as auth_router
 async def lifespan(_app: FastAPI):
     # Prints the first-run setup code to the log until the sign-in exists.
     announce_setup_if_needed()
+    stop = asyncio.Event()
+    task = asyncio.create_task(backup.scheduler(stop)) if get_settings().backup_key else None
+    if task is None:
+        logging.getLogger("medconcierge.backup").warning(
+            "Backups are OFF: no BACKUP_KEY. Run: python -m app.backup init")
     yield
+    stop.set()
+    if task is not None:
+        task.cancel()
 
 
 app = FastAPI(title="Medical Concierge", lifespan=lifespan)

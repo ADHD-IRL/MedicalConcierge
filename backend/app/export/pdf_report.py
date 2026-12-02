@@ -21,9 +21,12 @@ from app.schemas import (
     ListHistoryEvent,
     MedListItem,
     NormalizedRecord,
+    HealthProfile,
     RecordKind,
     SymptomReport,
 )
+
+from app.export.front_sheet import FrontSheetData, render_front_sheet
 
 _PAGE_W, _PAGE_H = fitz.paper_size("letter")
 _MARGIN = 54.0
@@ -204,6 +207,7 @@ def build_pdf(
     findings: list[Finding] | None = None,
     labs: list[LabResult] | None = None,
     symptoms: list[SymptomReport] | None = None,
+    front: FrontSheetData | None = None,
 ) -> bytes:
     medicines = sorted(
         (r for r in records if r.kind == RecordKind.medicine),
@@ -219,6 +223,11 @@ def build_pdf(
     major_count = sum(1 for f in findings if f.severity == FindingSeverity.major)
 
     w = _Writer()
+
+    if front is not None:
+        # Page one: the 30-second read. Everything after it is detail.
+        render_front_sheet(w, front, _MARGIN, _TEXT_W)
+        w._new_page()
 
     w.text("Medication & Supplement Summary", size=16, bold=True, gap=2)
     summary = (
@@ -510,6 +519,7 @@ def build_archive_pdf(
     findings: list[Finding],
     labs: list[LabResult] | None = None,
     symptoms: list[SymptomReport] | None = None,
+    profile: HealthProfile | None = None,
 ) -> bytes:
     """The everything-before-reset archive: the complete medication list
     (including stopped items), current screening findings, every baseline,
@@ -534,6 +544,22 @@ def build_archive_pdf(
         size=8.5, color=_GRAY, gap=4,
     )
     w.rule()
+
+    if profile is not None:
+        w.text("HEALTH PROFILE", size=11.5, bold=True, gap=6)
+        if profile.full_name or profile.date_of_birth:
+            w.text(" - ".join(x for x in (profile.full_name, profile.date_of_birth) if x), size=9.5, gap=2)
+        allergies = ("; ".join(a.substance + (f" ({a.reaction})" if a.reaction else "")
+                               for a in profile.allergies)
+                     or ("No known allergies" if profile.no_known_allergies else "Not recorded"))
+        w.text(f"Allergies: {allergies}", size=9.5, gap=2)
+        if profile.conditions:
+            w.text("Conditions: " + "; ".join(c.name for c in profile.conditions), size=9.5, gap=2)
+        for c in profile.emergency_contacts:
+            w.text(f"Emergency contact: {c.name} {c.relationship or ''} {c.phone or ''}", size=9.5, gap=2)
+        if profile.other_info:
+            w.text(f"Also important: {profile.other_info}", size=9.5, gap=2)
+        w.rule()
 
     w.text("POTENTIAL INTERACTIONS AT TIME OF RESET", size=11.5, bold=True, gap=6)
     if findings:

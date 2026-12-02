@@ -793,6 +793,52 @@
   @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
   @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
 
+  .header-menu .btn, .menu-note { white-space: nowrap; }
+  .menu-note { font-size: .72rem; color: var(--text-dim); align-self: center; padding: 0 .3rem; }
+  .menu-note.off { color: var(--warn); }
+
+  /* --- quick actions under the tiles --- */
+  .quick { display: grid; grid-template-columns: 1.6fr 1fr; gap: .8rem; }
+  @media (max-width: 700px) { .quick { grid-template-columns: 1fr; gap: .55rem; } }
+  .symptom-cta.card-cta .sc-ico { background: var(--bad); }
+  .symptom-cta.card-cta { background: linear-gradient(135deg, color-mix(in srgb, var(--bad) 10%, var(--surface)), var(--surface)); }
+  .symptom-cta.card-cta:hover { border-color: var(--bad); }
+  .allergy-nudge {
+    display: flex; align-items: center; gap: .6rem; font-size: .84rem;
+    border: 1px dashed color-mix(in srgb, var(--warn) 60%, var(--border)); border-radius: 12px;
+    padding: .55rem .8rem; background: var(--tint-do, transparent);
+  }
+  .allergy-nudge .btn { margin-left: auto; }
+  .allergy-nudge[hidden], .menu-note[hidden] { display: none; }
+
+  /* --- about you (Meds tab) --- */
+  .pf-grid { display: grid; grid-template-columns: 150px 1fr; gap: .55rem 1rem; font-size: .9rem; }
+  @media (max-width: 700px) { .pf-grid { grid-template-columns: 1fr; gap: .15rem; } .pf-grid dt { margin-top: .55rem; } }
+  .pf-grid dt { color: var(--text-dim); font-size: .8rem; font-weight: 650; padding-top: .15rem; }
+  .pf-grid dd { margin: 0; }
+  .pf-chip {
+    display: inline-block; border-radius: 999px; padding: .12rem .6rem; margin: 0 .3rem .3rem 0;
+    font-size: .82rem; font-weight: 650; border: 1px solid var(--border); background: var(--surface-2);
+  }
+  .pf-chip.allergy { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border));
+    background: color-mix(in srgb, var(--bad) 9%, var(--surface)); }
+  .pf-missing { color: var(--warn); font-weight: 650; }
+  .pf-dim { color: var(--text-dim); }
+  .pf-form label.pf-l { display: block; font-size: .8rem; font-weight: 650; color: var(--text-dim); margin: .8rem 0 .3rem; }
+  .pf-form input, .pf-form textarea {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: .9rem; padding: .5rem .6rem;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text);
+  }
+  .pf-form textarea { min-height: 54px; resize: vertical; }
+  .pf-row { display: grid; gap: .4rem; grid-template-columns: 1fr 1fr auto; margin-bottom: .4rem; }
+  .pf-row.three { grid-template-columns: 1.2fr 1fr 1fr auto; }
+  @media (max-width: 700px) { .pf-row, .pf-row.three { grid-template-columns: 1fr 1fr; } .pf-row .pf-x { grid-column: 2; justify-self: end; } }
+  .pf-two { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+  @media (max-width: 700px) { .pf-two { grid-template-columns: 1fr; } }
+  .pf-check { display: flex; align-items: center; gap: .4rem; font-size: .86rem; margin: .3rem 0; }
+  .pf-check input { width: auto; }
+  .pf-actions { display: flex; gap: .5rem; margin-top: 1rem; flex-wrap: wrap; }
+
   /* --- today layout --- */
   .today-grid { display: grid; gap: 1.1rem; align-items: start; }
   @media (min-width: 1024px) {
@@ -1000,7 +1046,9 @@
   <button class="btn tiny menu-toggle" id="menuBtn" aria-expanded="false" aria-controls="headerMenu" aria-label="Menu">&#8943;</button>
   <div class="header-menu" id="headerMenu">
     <button class="btn tiny" id="helpBtn" title="What this app is, where its information comes from, and how to use it">How this works</button>
+    <a href="/card.html" class="btn tiny" id="cardMenuBtn" title="Allergies, medicines and emergency contacts on one screen">Emergency card</a>
     <a href="/signin.html#account" class="btn tiny" id="accountBtn" title="Change your password or sign out">Account</a>
+    <span class="menu-note" id="backupNote" hidden></span>
     <button class="btn tiny danger" id="resetBtn" title="Download a PDF archive of everything, then erase all data">Start over&hellip;</button>
   </div>
 </header>
@@ -1033,14 +1081,30 @@
 
   <div class="stats" id="stats" aria-label="At a glance"></div>
 
-  <button class="symptom-cta" id="symptomCta" data-go="panelNote">
-    <span class="sc-ico" aria-hidden="true">&#129658;</span>
-    <span class="sc-text">
-      <span class="sc-title">Describe a symptom</span>
-      <span class="sc-sub" id="symptomCtaSub">Saved for your doctor, then reviewed by the expert panel</span>
-    </span>
-    <span class="sc-go" aria-hidden="true">&rsaquo;</span>
-  </button>
+  <div class="quick">
+    <button class="symptom-cta" id="symptomCta" data-go="panelNote">
+      <span class="sc-ico" aria-hidden="true">&#129658;</span>
+      <span class="sc-text">
+        <span class="sc-title">Describe a symptom</span>
+        <span class="sc-sub" id="symptomCtaSub">Saved for your doctor, then reviewed by the expert panel</span>
+      </span>
+      <span class="sc-go" aria-hidden="true">&rsaquo;</span>
+    </button>
+    <a class="symptom-cta card-cta" href="/card.html" id="cardCta">
+      <span class="sc-ico" aria-hidden="true">&#10010;</span>
+      <span class="sc-text">
+        <span class="sc-title">Emergency card</span>
+        <span class="sc-sub">Allergies, medicines, contacts &mdash; one screen</span>
+      </span>
+      <span class="sc-go" aria-hidden="true">&rsaquo;</span>
+    </a>
+  </div>
+
+  <div class="allergy-nudge" id="allergyNudge" hidden>
+    <span aria-hidden="true">&#9888;&#65039;</span>
+    <span>Your allergies aren't recorded yet &mdash; it's the first thing a doctor or paramedic checks.</span>
+    <button class="btn tiny" data-go="profileCard">Add them</button>
+  </div>
 
   <div class="today-grid" id="todayGrid">
 
@@ -1085,6 +1149,15 @@
 
 <!-- ===================== MEDS ===================== -->
 <div class="tab-pane" data-pane="meds" hidden>
+
+  <section class="card" id="profileCard">
+    <h2>About you <span class="badge b-kind" id="pfBadge" hidden></span></h2>
+    <p class="panel-intro">Allergies, conditions and who to call. Printed at the top of the PDF for
+      your doctor and on your emergency card.</p>
+    <div id="pfView"></div>
+    <form class="pf-form" id="pfForm" hidden autocomplete="off"></form>
+    <div class="status" id="pfStatus"></div>
+  </section>
 
   <section class="card">
     <h2>Medication list <span class="badge b-kind" id="mlCount"></span></h2>
@@ -1547,6 +1620,145 @@ $('panelBtn').addEventListener('click', async () => {
   }
 });
 
+// --- backup status (header menu) ---
+async function loadBackupNote() {
+  try {
+    const res = await fetch('/api/backup/status');
+    if (!res.ok) return;
+    const b = await res.json();
+    const el = $('backupNote');
+    el.hidden = false;
+    el.classList.toggle('off', !b.configured || !b.last_at);
+    if (!b.configured) { el.textContent = 'Backups off'; return; }
+    if (!b.last_at) { el.textContent = 'No backup yet'; return; }
+    const d = new Date(b.last_at), today = new Date();
+    el.textContent = 'Backed up ' + (d.toDateString() === today.toDateString()
+      ? 'today ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+      : d.toLocaleDateString());
+    el.title = b.count + ' encrypted backups kept';
+  } catch {}
+}
+
+// --- about you (health profile) ---
+let profile = null;
+async function loadProfile() {
+  try {
+    const res = await fetch('/api/profile');
+    if (!res.ok) return;
+    profile = (await res.json()).profile;
+  } catch { return; }
+  renderProfile();
+}
+function allergyStatus(p) {
+  return p.allergies.length ? 'listed' : (p.no_known_allergies ? 'none' : 'unknown');
+}
+function renderProfile() {
+  const p = profile; if (!p) return;
+  const st = allergyStatus(p);
+  const chips = (arr, cls, f) => arr.map(x => '<span class="pf-chip ' + cls + '">' + esc(f(x)) + '</span>').join('');
+  const allergies = st === 'listed'
+    ? chips(p.allergies, 'allergy', a => a.substance + (a.reaction ? ' — ' + a.reaction : ''))
+    : st === 'none' ? '<span>No known allergies</span>'
+    : '<span class="pf-missing">Not recorded yet</span>';
+  const contacts = p.emergency_contacts.map(c =>
+    '<div>' + esc(c.name) + (c.relationship ? ' <span class="pf-dim">(' + esc(c.relationship) + ')</span>' : '') +
+    (c.phone ? ' &middot; <a href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '">' + esc(c.phone) + '</a>' : '') + '</div>').join('');
+  const row = (label, html) => '<dt>' + label + '</dt><dd>' + html + '</dd>';
+  const none = '<span class="pf-dim">&mdash;</span>';
+  $('pfView').innerHTML =
+    '<dl class="pf-grid">' +
+      row('Name', p.full_name ? esc(p.full_name) + (p.date_of_birth ? ' <span class="pf-dim">&middot; born ' + esc(p.date_of_birth) + '</span>' : '') : none) +
+      row('Allergies', allergies) +
+      row('Conditions', p.conditions.length ? chips(p.conditions, '', c => c.name + (c.since ? ' (since ' + c.since + ')' : '')) : none) +
+      row('Emergency contacts', contacts || none) +
+      row('Doctor &amp; pharmacy', [p.primary_clinician, p.pharmacy].filter(Boolean).map(esc).join(' &middot; ') || none) +
+      (p.other_info ? row('Also important', esc(p.other_info)) : '') +
+    '</dl>' +
+    '<div class="pf-actions"><button class="btn tiny" id="pfEdit">Edit</button>' +
+    '<a class="btn tiny" href="/card.html">Emergency card</a></div>';
+  $('pfView').hidden = false; $('pfForm').hidden = true;
+  $('pfBadge').hidden = st !== 'unknown';
+  $('pfBadge').textContent = 'allergies missing';
+  $('allergyNudge').hidden = st !== 'unknown' || !(mlItems.length || records.length);
+}
+function pfRows(kind, items) {
+  const spec = {
+    allergy: { cls: '', f: [['substance', 'Allergic to (e.g. penicillin)'], ['reaction', 'Reaction (e.g. hives)']] },
+    condition: { cls: '', f: [['name', 'Condition (e.g. type 2 diabetes)'], ['since', 'Since (year)']] },
+    contact: { cls: 'three', f: [['name', 'Name'], ['relationship', 'Relationship'], ['phone', 'Phone']] },
+  }[kind];
+  return items.map(it => '<div class="pf-row ' + spec.cls + '" data-kind="' + kind + '">' +
+    spec.f.map(([k, ph]) => '<input data-k="' + k + '" placeholder="' + ph + '" value="' + esc(it[k] || '') + '"' +
+      (k === 'phone' ? ' type="tel" inputmode="tel"' : '') + ' />').join('') +
+    '<button type="button" class="btn tiny pf-x" data-remove aria-label="Remove">&times;</button></div>').join('');
+}
+function openProfileForm() {
+  const p = profile;
+  $('pfForm').innerHTML =
+    '<div class="pf-two"><div><label class="pf-l" for="pfName">Full name</label><input id="pfName" value="' + esc(p.full_name || '') + '" /></div>' +
+    '<div><label class="pf-l" for="pfDob">Date of birth</label><input id="pfDob" type="date" value="' + esc(p.date_of_birth || '') + '" /></div></div>' +
+    '<label class="pf-l">Allergies</label><div id="pfAllergies">' + pfRows('allergy', p.allergies) + '</div>' +
+    '<button type="button" class="btn tiny" data-add="allergy">+ Add allergy</button>' +
+    '<label class="pf-check"><input type="checkbox" id="pfNka"' + (p.no_known_allergies ? ' checked' : '') + ' /> I have no known allergies</label>' +
+    '<label class="pf-l">Conditions</label><div id="pfConditions">' + pfRows('condition', p.conditions) + '</div>' +
+    '<button type="button" class="btn tiny" data-add="condition">+ Add condition</button>' +
+    '<label class="pf-l">Emergency contacts</label><div id="pfContacts">' + pfRows('contact', p.emergency_contacts) + '</div>' +
+    '<button type="button" class="btn tiny" data-add="contact">+ Add contact</button>' +
+    '<div class="pf-two"><div><label class="pf-l" for="pfDoc">Main doctor</label><input id="pfDoc" value="' + esc(p.primary_clinician || '') + '" placeholder="Name, practice, phone" /></div>' +
+    '<div><label class="pf-l" for="pfPharm">Pharmacy</label><input id="pfPharm" value="' + esc(p.pharmacy || '') + '" placeholder="Name, phone" /></div></div>' +
+    '<label class="pf-l" for="pfOther">Anything a paramedic must know</label>' +
+    '<textarea id="pfOther" maxlength="600" placeholder="e.g. pacemaker, on blood thinners, advance directive on file, speaks Spanish">' + esc(p.other_info || '') + '</textarea>' +
+    '<div class="pf-actions"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" id="pfCancel">Cancel</button></div>';
+  if (!p.allergies.length && !p.no_known_allergies) addPfRow('allergy');
+  $('pfView').hidden = true; $('pfForm').hidden = false;
+  $('pfName').focus();
+}
+function addPfRow(kind) {
+  const box = { allergy: 'pfAllergies', condition: 'pfConditions', contact: 'pfContacts' }[kind];
+  $(box).insertAdjacentHTML('beforeend', pfRows(kind, [{}]));
+  $(box).lastElementChild.querySelector('input').focus();
+}
+function readPfRows(box) {
+  return [...$(box).querySelectorAll('.pf-row')].map(r => {
+    const o = {}; r.querySelectorAll('input[data-k]').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.k] = v; });
+    return o;
+  });
+}
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'pfEdit') { openProfileForm(); return; }
+  if (e.target.closest('[data-go="profileCard"]') && profile && $('pfForm').hidden) { openProfileForm(); return; }
+  if (e.target.id === 'pfCancel') { renderProfile(); return; }
+  const add = e.target.closest('#pfForm [data-add]');
+  if (add) { addPfRow(add.dataset.add); return; }
+  const rm = e.target.closest('#pfForm [data-remove]');
+  if (rm) rm.closest('.pf-row').remove();
+});
+$('pfForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = {
+    full_name: $('pfName').value.trim() || null,
+    date_of_birth: $('pfDob').value || null,
+    allergies: readPfRows('pfAllergies').filter(a => a.substance),
+    no_known_allergies: $('pfNka').checked,
+    conditions: readPfRows('pfConditions').filter(c => c.name),
+    emergency_contacts: readPfRows('pfContacts').filter(c => c.name),
+    primary_clinician: $('pfDoc').value.trim() || null,
+    pharmacy: $('pfPharm').value.trim() || null,
+    other_info: $('pfOther').value.trim() || null,
+  };
+  const st = $('pfStatus');
+  try {
+    const res = await fetch('/api/profile', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    profile = (await res.json()).profile;
+    st.textContent = 'Saved.'; setTimeout(() => { if (st.textContent === 'Saved.') st.textContent = ''; }, 2500);
+    renderProfile();
+    loadFindings();  // allergies change what gets flagged
+  } catch (err) {
+    st.textContent = 'Could not save: ' + (typeof err.message === 'string' ? err.message : 'check the fields');
+  }
+});
+
 // --- symptoms in the record ---
 let symptoms = [];
 async function loadSymptoms() {
@@ -1734,6 +1946,8 @@ fetch('/api/panel/latest').then(r => r.json()).then(d => {
 }).catch(() => {});
 loadObservations();
 loadSymptoms();
+loadProfile();
+loadBackupNote();
 loadLabs();
 loadChat();
 
@@ -2097,6 +2311,7 @@ function renderSummary() {
       nM ? 'one tap each' : 'documents agree');
 
   $('todayDot').classList.toggle('on', nM > 0 || majors.length > 0);
+  if (profile) $('allergyNudge').hidden = allergyStatus(profile) !== 'unknown' || !hasData;
 }
 
 document.addEventListener('click', (e) => {

@@ -25,6 +25,7 @@ from app.schemas import (
     ItemStatus,
     ListHistoryEvent,
     MedListItem,
+    HealthProfile,
     NormalizedRecord,
     SymptomReport,
 )
@@ -60,6 +61,10 @@ CREATE TABLE IF NOT EXISTS observations (
     id TEXT PRIMARY KEY,
     status TEXT NOT NULL,
     created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS profile (
+    id TEXT PRIMARY KEY,
     payload TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS symptoms (
@@ -265,6 +270,7 @@ class MedListStore:
             conn.execute("DELETE FROM observations")
             conn.execute("DELETE FROM chat_messages")
             conn.execute("DELETE FROM symptoms")
+            conn.execute("DELETE FROM profile")
 
     # --- panel reviews -------------------------------------------------------
 
@@ -281,6 +287,24 @@ class MedListStore:
                 "INSERT INTO panel_reviews (id, created_at, payload) VALUES (?, ?, ?)",
                 (review.id, review.created_at.isoformat(), review.model_dump_json()),
             )
+
+    # --- health profile ------------------------------------------------------
+
+    def get_profile(self) -> HealthProfile:
+        with self._connect() as conn:
+            row = conn.execute("SELECT payload FROM profile WHERE id = 'me'").fetchone()
+        return HealthProfile.model_validate(json.loads(row[0])) if row else HealthProfile()
+
+    def save_profile(self, profile: HealthProfile) -> HealthProfile:
+        profile.updated_at = datetime.utcnow()
+        if profile.allergies:
+            profile.no_known_allergies = False  # a listed allergy wins over "none"
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO profile (id, payload) VALUES ('me', ?)",
+                (profile.model_dump_json(),),
+            )
+        return profile
 
     # --- symptom reports -----------------------------------------------------
 

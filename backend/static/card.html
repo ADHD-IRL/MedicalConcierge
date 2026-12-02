@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#b91c1c" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Medical card" />
+<title>Emergency card - Medical Concierge</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --surface: #fff; --text: #111827; --dim: #5b6472; --border: #e3e6eb;
+    --red: #b91c1c; --red-soft: #fdecec; --blue: #1e3a8a; --amber: #a16207; --amber-soft: #fef6e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1117; --surface: #161b22; --text: #e6e9ee; --dim: #9aa4b2; --border: #2a313c;
+      --red: #f87171; --red-soft: #3a1717; --blue: #93b4ff; --amber: #f5c451; --amber-soft: #3a2f12;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 1rem; }
+  .bar {
+    background: linear-gradient(135deg, #b91c1c, #7f1d1d); color: #fff; border-radius: 18px;
+    padding: 1.1rem 1.2rem; box-shadow: 0 10px 28px -14px rgba(127,29,29,.7);
+  }
+  .bar .eyebrow { font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700; opacity: .9; }
+  .bar h1 { margin: .2rem 0 0; font-size: 1.7rem; line-height: 1.15; }
+  .bar .dob { opacity: .92; margin-top: .15rem; }
+  .box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1rem 1.1rem; margin-top: .8rem; }
+  .box h2 { margin: 0 0 .45rem; font-size: .8rem; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); }
+  .box.allergy { border: 2px solid var(--red); background: var(--red-soft); }
+  .box.allergy h2 { color: var(--red); }
+  .allergy-item { font-size: 1.25rem; font-weight: 800; color: var(--red); }
+  .allergy-item small { font-weight: 600; font-size: .9rem; }
+  .box.unknown { border: 2px dashed var(--amber); background: var(--amber-soft); }
+  .box.unknown h2, .box.unknown .big { color: var(--amber); }
+  .big { font-size: 1.1rem; font-weight: 700; }
+  ul { margin: 0; padding-left: 1.1rem; }
+  li { margin: .15rem 0; }
+  .med { display: flex; justify-content: space-between; gap: .8rem; padding: .4rem 0; border-top: 1px solid var(--border); }
+  .med:first-child { border-top: 0; }
+  .med .n { font-weight: 650; }
+  .med .d { color: var(--dim); text-align: right; font-size: .92rem; }
+  .tag { font-size: .72rem; color: var(--dim); border: 1px solid var(--border); border-radius: 99px; padding: 0 .4rem; margin-left: .3rem; font-weight: 600; }
+  .contact { display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .35rem 0; }
+  .call {
+    flex: none; text-decoration: none; background: var(--red); color: #fff; font-weight: 700;
+    border-radius: 999px; padding: .45rem 1rem; font-size: .95rem;
+  }
+  .dim { color: var(--dim); }
+  .note { font-size: .82rem; color: var(--dim); margin-top: .9rem; text-align: center; }
+  .offline { background: var(--amber-soft); color: var(--amber); border-radius: 12px; padding: .5rem .8rem; font-size: .85rem; margin-top: .8rem; font-weight: 600; }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; justify-content: center; }
+  .btn {
+    display: inline-block; text-decoration: none; border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); border-radius: 999px; padding: .55rem 1rem; font-weight: 650; font-size: .92rem; cursor: pointer;
+  }
+  .btn:focus-visible, .call:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+  @media print {
+    body { background: #fff; color: #000; font-size: 12pt; }
+    .actions, .note, .offline { display: none; }
+    .box, .bar { break-inside: avoid; box-shadow: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="bar">
+    <div class="eyebrow">&#10010; Medical information</div>
+    <h1 id="name">Loading&hellip;</h1>
+    <div class="dob" id="dob"></div>
+  </div>
+  <div class="offline" id="offline" hidden></div>
+  <div id="content"></div>
+
+  <div class="actions">
+    <a class="btn" href="/api/export?format=card" download>&#128424;&#65039; Print a wallet card</a>
+    <a class="btn" href="/#meds">Edit details</a>
+    <a class="btn" href="/">Back to the app</a>
+  </div>
+  <p class="note">On iPhone: tap Share &rarr; <b>Add to Home Screen</b> to open this card in one tap,
+    even without a connection. It shows the copy saved the last time it loaded.</p>
+</div>
+
+<script>
+const CACHE_KEY = 'mc_card_cache_v1';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function render(data, savedAt) {
+  const p = data.profile, items = data.items.filter(i => i.status === 'active');
+  items.sort((a, b) => (a.kind === 'supplement') - (b.kind === 'supplement') ||
+    (a.canonical_name || a.name).localeCompare(b.canonical_name || b.name));
+  $('name').textContent = p.full_name || 'Name not added yet';
+  $('dob').textContent = p.date_of_birth ? 'Born ' + p.date_of_birth : '';
+  document.title = (p.full_name ? p.full_name + ' - ' : '') + 'Emergency card';
+
+  const out = [];
+  if (p.allergies.length) {
+    out.push('<div class="box allergy"><h2>&#9888;&#65039; Allergies</h2>' + p.allergies.map(a =>
+      '<div class="allergy-item">' + esc(a.substance) + (a.reaction ? ' <small>&mdash; ' + esc(a.reaction) + '</small>' : '') + '</div>').join('') + '</div>');
+  } else if (p.no_known_allergies) {
+    out.push('<div class="box"><h2>Allergies</h2><div class="big">No known allergies</div></div>');
+  } else {
+    out.push('<div class="box unknown"><h2>Allergies</h2><div class="big">Not recorded</div>' +
+      '<div class="dim">Add them under <a href="/#meds">Meds &rarr; About you</a>.</div></div>');
+  }
+  if (p.conditions.length) {
+    out.push('<div class="box"><h2>Conditions</h2><ul>' + p.conditions.map(c =>
+      '<li>' + esc(c.name) + (c.since ? ' <span class="dim">(since ' + esc(c.since) + ')</span>' : '') + '</li>').join('') + '</ul></div>');
+  }
+  if (p.other_info) out.push('<div class="box"><h2>Also important</h2><div class="big">' + esc(p.other_info) + '</div></div>');
+  if (p.emergency_contacts.length) {
+    out.push('<div class="box"><h2>In an emergency, call</h2>' + p.emergency_contacts.map(c =>
+      '<div class="contact"><div><div class="big">' + esc(c.name) + '</div><div class="dim">' + esc(c.relationship || '') +
+      (c.phone ? ' &middot; ' + esc(c.phone) : '') + '</div></div>' +
+      (c.phone ? '<a class="call" href="tel:' + esc(c.phone.replace(/[^\d+]/g, '')) + '">Call</a>' : '') + '</div>').join('') + '</div>');
+  }
+  out.push('<div class="box"><h2>Current medicines &amp; supplements (' + items.length + ')</h2>' + (items.length ? items.map(i =>
+    '<div class="med"><div class="n">' + esc(i.name || i.canonical_name) + (i.kind === 'supplement' ? '<span class="tag">supplement</span>' : '') + '</div>' +
+    '<div class="d">' + esc([i.dosage, i.frequency].filter(Boolean).join(' · ')) + '</div></div>').join('')
+    : '<div class="dim">None recorded.</div>') + '</div>');
+  const care = [p.primary_clinician && 'Doctor: ' + esc(p.primary_clinician), p.pharmacy && 'Pharmacy: ' + esc(p.pharmacy)].filter(Boolean);
+  if (care.length) out.push('<div class="box"><h2>Care team</h2>' + care.map(c => '<div>' + c + '</div>').join('') + '</div>');
+  $('content').innerHTML = out.join('');
+
+  if (savedAt) {
+    $('offline').hidden = false;
+    $('offline').textContent = 'No connection - showing the copy saved ' + new Date(savedAt).toLocaleString() + '.';
+  }
+}
+
+async function load() {
+  try {
+    const [pr, lr] = await Promise.all([fetch('/api/profile'), fetch('/api/list')]);
+    if (pr.status === 401 || lr.status === 401) {
+      const cached = readCache();
+      if (cached) { render(cached.data, cached.savedAt); return; }
+      location.href = '/signin.html';
+      return;
+    }
+    if (!pr.ok || !lr.ok) throw new Error('server');
+    const data = { profile: (await pr.json()).profile, items: (await lr.json()).items };
+    render(data, null);
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ data, savedAt: Date.now() })); } catch {}
+  } catch {
+    const cached = readCache();
+    if (cached) render(cached.data, cached.savedAt);
+    else $('name').textContent = 'Not available offline yet - open this once while connected.';
+  }
+}
+function readCache() {
+  try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); } catch { return null; }
+}
+
+load();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/card-sw.js', { scope: '/card' }).catch(() => {});
+}
+</script>
+</body>
+</html>

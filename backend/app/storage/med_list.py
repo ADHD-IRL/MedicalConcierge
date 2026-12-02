@@ -26,6 +26,7 @@ from app.schemas import (
     ListHistoryEvent,
     MedListItem,
     NormalizedRecord,
+    SymptomReport,
 )
 
 _SCHEMA = """
@@ -58,6 +59,11 @@ CREATE INDEX IF NOT EXISTS idx_chat_owner_created
 CREATE TABLE IF NOT EXISTS observations (
     id TEXT PRIMARY KEY,
     status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS symptoms (
+    id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
     payload TEXT NOT NULL
 );
@@ -258,6 +264,7 @@ class MedListStore:
             conn.execute("DELETE FROM panel_reviews")
             conn.execute("DELETE FROM observations")
             conn.execute("DELETE FROM chat_messages")
+            conn.execute("DELETE FROM symptoms")
 
     # --- panel reviews -------------------------------------------------------
 
@@ -274,6 +281,45 @@ class MedListStore:
                 "INSERT INTO panel_reviews (id, created_at, payload) VALUES (?, ?, ?)",
                 (review.id, review.created_at.isoformat(), review.model_dump_json()),
             )
+
+    # --- symptom reports -----------------------------------------------------
+
+    def add_symptom(self, report: SymptomReport) -> SymptomReport:
+        self._put_symptom(report)
+        return report
+
+    def _put_symptom(self, report: SymptomReport) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO symptoms (id, created_at, payload) VALUES (?, ?, ?)",
+                (report.id, report.created_at.isoformat(), report.model_dump_json()),
+            )
+
+    def list_symptoms(self) -> list[SymptomReport]:
+        """Newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM symptoms ORDER BY created_at DESC"
+            ).fetchall()
+        return [SymptomReport.model_validate(json.loads(r[0])) for r in rows]
+
+    def get_symptom(self, symptom_id: str) -> SymptomReport | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload FROM symptoms WHERE id = ?", (symptom_id,)
+            ).fetchone()
+        return SymptomReport.model_validate(json.loads(row[0])) if row else None
+
+    def set_symptom_headline(self, symptom_id: str, headline: str) -> None:
+        report = self.get_symptom(symptom_id)
+        if report is not None:
+            report.panel_headline = headline or None
+            self._put_symptom(report)
+
+    def delete_symptom(self, symptom_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM symptoms WHERE id = ?", (symptom_id,))
+        return cur.rowcount > 0
 
     # --- conversation ---------------------------------------------------------
     #

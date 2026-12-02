@@ -756,6 +756,43 @@
   .stat.bad .stat-num { color: var(--bad); }
   .stat.good .stat-num { color: var(--good); }
 
+  /* --- describe a symptom (Today) --- */
+  .symptom-cta {
+    all: unset; box-sizing: border-box; cursor: pointer; width: 100%;
+    display: flex; align-items: center; gap: .85rem;
+    border-radius: 16px; padding: .85rem 1rem; border: 1px solid var(--border);
+    background: linear-gradient(135deg, var(--accent-soft), var(--surface));
+    box-shadow: var(--elev-1); transition: transform .12s, box-shadow .15s, border-color .15s;
+  }
+  .symptom-cta:hover { transform: translateY(-2px); box-shadow: var(--elev-2); border-color: var(--accent); }
+  .symptom-cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .symptom-cta .sc-ico {
+    flex: none; width: 2.4rem; height: 2.4rem; border-radius: 12px; display: grid; place-items: center;
+    background: var(--accent); color: #fff; font-size: 1.15rem;
+  }
+  .symptom-cta .sc-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+  .symptom-cta .sc-title { font-weight: 700; font-size: .97rem; }
+  .symptom-cta .sc-sub { font-size: .8rem; color: var(--text-dim); }
+  .symptom-cta .sc-go { flex: none; color: var(--accent); font-weight: 700; font-size: 1.4rem; line-height: 1; }
+
+  /* --- symptoms in the record (Ask tab) --- */
+  .symptom-label { display: block; font-weight: 650; font-size: .9rem; margin: 0 0 .35rem; }
+  .symptom-saved-note { font-size: .78rem; color: var(--text-dim); margin: -.35rem 0 .7rem; }
+  .panel-btns { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .sym-list { margin-top: 1rem; }
+  .sym-item {
+    border: 1px solid var(--border); border-radius: 10px; padding: .6rem .75rem; margin-bottom: .45rem;
+    background: var(--surface-2); display: flex; gap: .6rem; align-items: flex-start;
+  }
+  .sym-body { flex: 1; min-width: 0; }
+  .sym-date { font-size: .72rem; color: var(--text-dim); font-weight: 600; }
+  .sym-text { font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .sym-head { font-size: .76rem; color: var(--text-dim); margin-top: .2rem; }
+  #panelNote { scroll-margin-top: 120px; }
+  .flash { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+  @media (prefers-reduced-motion: reduce) { .flash { animation: none; } }
+
   /* --- today layout --- */
   .today-grid { display: grid; gap: 1.1rem; align-items: start; }
   @media (min-width: 1024px) {
@@ -996,6 +1033,15 @@
 
   <div class="stats" id="stats" aria-label="At a glance"></div>
 
+  <button class="symptom-cta" id="symptomCta" data-go="panelNote">
+    <span class="sc-ico" aria-hidden="true">&#129658;</span>
+    <span class="sc-text">
+      <span class="sc-title">Describe a symptom</span>
+      <span class="sc-sub" id="symptomCtaSub">Saved for your doctor, then reviewed by the expert panel</span>
+    </span>
+    <span class="sc-go" aria-hidden="true">&rsaquo;</span>
+  </button>
+
   <div class="today-grid" id="todayGrid">
 
   <section class="card" id="mismatchCard" hidden>
@@ -1103,9 +1149,15 @@
       your list, argues, and reports what they <em>couldn't</em> agree on. Separate from the
       reference-list check on the Today tab.
     </p>
+    <label class="symptom-label" for="panelNote">Describe a symptom <span style="font-weight:500; color:var(--text-dim)">(optional)</span></label>
     <textarea id="panelNote" maxlength="4000"
-      placeholder="Optional &mdash; anything you've noticed? e.g. &quot;exhausted since the new prescription in March&quot; or &quot;bruising more easily lately&quot;. The panel reads this."></textarea>
-    <button class="btn" id="panelBtn">Convene the panel</button>
+      placeholder="What have you noticed, and since when? e.g. &quot;exhausted since the new prescription in March&quot; or &quot;bruising more easily lately&quot;."></textarea>
+    <p class="symptom-saved-note">What you write here is saved to your record and printed in the PDF for your doctor.</p>
+    <div class="panel-btns">
+      <button class="btn" id="panelBtn">Convene the panel</button>
+      <button class="btn ghost" id="symptomSaveBtn">Just save it to my record</button>
+    </div>
+    <div class="status" id="symptomStatus"></div>
     <button class="btn tiny" id="panelPdfBtn" hidden style="margin-top:.5rem">&#128462; PDF of these questions</button>
     <div class="panel-progress" id="panelProgress" hidden>
       <div class="panel-round" id="panelRound">Starting&hellip;</div>
@@ -1119,6 +1171,11 @@
       <div id="obsList"></div>
     </div>
     <div id="panelResult" hidden></div>
+    <div class="sym-list" id="symSection" hidden>
+      <div class="panel-h3">Symptoms in your record</div>
+      <p class="panel-intro">Included, with dates, in the PDF for your doctor.</p>
+      <div id="symList"></div>
+    </div>
     <div class="warn-note" id="panelFoot" hidden>
       Every expert here is generated by the same underlying model, so several of them agreeing
       is much weaker evidence than several independent clinicians agreeing. Nothing here is an
@@ -1474,6 +1531,7 @@ $('panelBtn').addEventListener('click', async () => {
         } else if (ev.type === 'review') {
           renderPanel(ev.review);
           loadObservations();  // the run just produced a fresh set to chase
+          $('panelNote').value = '';
         }
       }
     }
@@ -1485,7 +1543,65 @@ $('panelBtn').addEventListener('click', async () => {
     $('panelProgress').hidden = true;
     btn.disabled = false;
     btn.textContent = 'Convene the panel';
+    loadSymptoms();  // the server saved what was typed before the run began
   }
+});
+
+// --- symptoms in the record ---
+let symptoms = [];
+async function loadSymptoms() {
+  try {
+    const res = await fetch('/api/symptoms');
+    if (!res.ok) return;
+    symptoms = (await res.json()).symptoms || [];
+  } catch { return; }
+  renderSymptoms();
+}
+function symDate(iso) {
+  // Stored as naive UTC; read it as UTC so the local date is right.
+  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z').toLocaleDateString();
+}
+function renderSymptoms() {
+  $('symSection').hidden = symptoms.length === 0;
+  $('symList').innerHTML = symptoms.map(x =>
+    '<div class="sym-item"><div class="sym-body">' +
+      '<div class="sym-date">' + esc(symDate(x.created_at)) + '</div>' +
+      '<div class="sym-text">' + esc(x.text) + '</div>' +
+      (x.panel_headline ? '<div class="sym-head">Panel: ' + esc(x.panel_headline) + '</div>' : '') +
+    '</div><button class="btn tiny" data-sym-del="' + esc(x.id) + '" aria-label="Remove this symptom">Remove</button></div>'
+  ).join('');
+  const n = symptoms.length;
+  $('symptomCtaSub').textContent = n
+    ? n + (n === 1 ? ' symptom' : ' symptoms') + ' in your record for your doctor · add another'
+    : 'Saved for your doctor, then reviewed by the expert panel';
+}
+$('symList').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-sym-del]');
+  if (!b) return;
+  if (!confirm('Remove this symptom from your record? It will no longer appear in the PDF for your doctor.')) return;
+  b.disabled = true;
+  const res = await fetch('/api/symptoms/' + encodeURIComponent(b.dataset.symDel), { method: 'DELETE' });
+  if (!res.ok) { b.disabled = false; return; }
+  loadSymptoms();
+});
+$('symptomSaveBtn').addEventListener('click', async () => {
+  const text = $('panelNote').value.trim();
+  const st = $('symptomStatus');
+  if (!text) { st.textContent = 'Describe the symptom first.'; $('panelNote').focus(); return; }
+  const btn = $('symptomSaveBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/api/symptoms', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text })
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
+    $('panelNote').value = '';
+    st.textContent = 'Saved to your record. It will be in the PDF for your doctor.';
+    loadSymptoms();
+  } catch (e) {
+    st.textContent = 'Could not save: ' + e.message;
+  } finally { btn.disabled = false; }
 });
 
 function renderPanel(r) {
@@ -1617,6 +1733,7 @@ fetch('/api/panel/latest').then(r => r.json()).then(d => {
   if (d.review) renderPanel(d.review);
 }).catch(() => {});
 loadObservations();
+loadSymptoms();
 loadLabs();
 loadChat();
 
@@ -1988,9 +2105,16 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   const target = go.dataset.go;
   if (['today', 'meds', 'ask', 'docs'].includes(target)) { showTab(target); return; }
-  showTab('today');
   const el = $(target);
+  const pane = el && el.closest('.tab-pane');
+  showTab(pane ? pane.dataset.pane : 'today');
   if (!el) return;
+  if (el.matches('textarea, input')) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.focus({ preventScroll: true });
+    el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash');
+    return;
+  }
   if (go.dataset.open !== undefined) {
     const d = el.querySelector('details[data-idx="' + go.dataset.open + '"]');
     if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }

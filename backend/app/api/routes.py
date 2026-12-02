@@ -26,7 +26,7 @@ from app.panel import observations as panel_observations
 from app.panel.llm import PanelUnavailable
 from app.panel.registry import load_registry
 from app.panel.schemas import ObservationStatus
-from app.schemas import IngestResponse, MedListItem, RecordKind, SourceType
+from app.schemas import IngestResponse, MedListItem, RecordKind, SourceType, SymptomReport
 from app.storage.med_list import EDITABLE_FIELDS, MedListStore, item_to_record
 from app.storage.store import RecordStore
 
@@ -414,6 +414,12 @@ async def run_panel(request: PanelRequest):
     prior = list_store.list_observations()
     answered = panel_observations.answered(prior)
 
+    # What the person described goes into their record for the clinician
+    # summary before the run starts, so it is kept even if the run fails.
+    symptom = None
+    if request.note.strip():
+        symptom = list_store.add_symptom(SymptomReport(text=request.note.strip()))
+
     async def stream():
         queue: asyncio.Queue = asyncio.Queue()
 
@@ -429,6 +435,8 @@ async def run_panel(request: PanelRequest):
                     # can go and answer, which is what makes the next run
                     # converge rather than repeat.
                     list_store.save_observations(panel_observations.derive(review, prior))
+                    if symptom is not None:
+                        list_store.set_symptom_headline(symptom.id, review.headline)
                 await queue.put({"type": "review", "review": review.model_dump(mode="json")})
             except PanelUnavailable as exc:
                 await queue.put({"type": "error", "message": str(exc)})
@@ -451,6 +459,35 @@ async def run_panel(request: PanelRequest):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# --- symptom reports -----------------------------------------------------------
+
+
+class SymptomRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=4000)
+
+
+@router.get("/symptoms")
+def list_symptoms():
+    return {"symptoms": [s.model_dump(mode="json") for s in get_list_store().list_symptoms()]}
+
+
+@router.post("/symptoms")
+def add_symptom(body: SymptomRequest):
+    """Save a symptom to the record without running the panel."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=422, detail="Describe the symptom first.")
+    report = get_list_store().add_symptom(SymptomReport(text=text))
+    return {"symptom": report.model_dump(mode="json")}
+
+
+@router.delete("/symptoms/{symptom_id}")
+def delete_symptom(symptom_id: str):
+    if not get_list_store().delete_symptom(symptom_id):
+        raise HTTPException(status_code=404, detail="No such symptom.")
+    return {"deleted": symptom_id}
 
 
 # --- curated medication/supplement list --------------------------------------
@@ -562,6 +599,7 @@ def reset_all():
         history=list_store.history(),
         findings=evaluate(_screening_records()),
         labs=store.list_labs(),
+        symptoms=list_store.list_symptoms(),
     )
 
     store.clear_all()
@@ -587,11 +625,15 @@ def export_records(format: str = "json"):
             "med_list": [i.model_dump(mode="json") for i in list_store.list_items()],
             "baselines": [b.model_dump(mode="json") for b in list_store.list_baselines()],
             "history": [e.model_dump(mode="json") for e in list_store.history()],
+            "symptoms": [x.model_dump(mode="json") for x in list_store.list_symptoms()],
         }
 
     if format == "pdf":
         screening = _screening_records()
-        pdf_bytes = build_pdf(screening, findings=evaluate(screening), labs=get_store().list_labs())
+        pdf_bytes = build_pdf(
+            screening, findings=evaluate(screening), labs=get_store().list_labs(),
+            symptoms=get_list_store().list_symptoms(),
+        )
         filename = f"medication_summary_{date.today().isoformat()}.pdf"
         return Response(
             content=pdf_bytes,

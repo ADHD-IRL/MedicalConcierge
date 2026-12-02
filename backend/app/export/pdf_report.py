@@ -22,6 +22,7 @@ from app.schemas import (
     MedListItem,
     NormalizedRecord,
     RecordKind,
+    SymptomReport,
 )
 
 _PAGE_W, _PAGE_H = fitz.paper_size("letter")
@@ -188,10 +189,21 @@ def _finding_block(w: _Writer, finding: Finding) -> None:
     w.space(7)
 
 
+def _symptom_block(w: _Writer, symptoms: list[SymptomReport]) -> None:
+    for report in symptoms:
+        w.text(report.created_at.strftime("%Y-%m-%d"), size=8.5, bold=True, color=_GRAY, gap=1)
+        w.text(f'"{report.text}"', size=9.5, indent=2, gap=1)
+        if report.panel_headline:
+            w.text(f"AI panel review headline: {report.panel_headline}",
+                   size=8.0, color=_GRAY, indent=2, gap=1)
+        w.space(5)
+
+
 def build_pdf(
     records: list[NormalizedRecord],
     findings: list[Finding] | None = None,
     labs: list[LabResult] | None = None,
+    symptoms: list[SymptomReport] | None = None,
 ) -> bytes:
     medicines = sorted(
         (r for r in records if r.kind == RecordKind.medicine),
@@ -230,6 +242,18 @@ def build_pdf(
         gap=4,
     )
     w.rule()
+
+    symptoms = symptoms or []
+    if symptoms:
+        w.text("SYMPTOMS THE PATIENT REPORTED", size=11.5, bold=True, gap=2)
+        w.text(
+            "In the patient's own words, newest first, as entered in the app. Not assessed "
+            "or verified by software; any panel headline is AI-generated preparation for "
+            "this conversation, not a clinical opinion.",
+            size=8.0, color=_GRAY, gap=5,
+        )
+        _symptom_block(w, symptoms)
+        w.rule()
 
     w.text("POTENTIAL INTERACTIONS & RECOMMENDATIONS", size=11.5, bold=True, gap=2)
     w.text(
@@ -485,6 +509,7 @@ def build_archive_pdf(
     history: list[ListHistoryEvent],
     findings: list[Finding],
     labs: list[LabResult] | None = None,
+    symptoms: list[SymptomReport] | None = None,
 ) -> bytes:
     """The everything-before-reset archive: the complete medication list
     (including stopped items), current screening findings, every baseline,
@@ -543,6 +568,13 @@ def build_archive_pdf(
         _lab_block(w, labs)
     else:
         w.text("No lab results were on file.", size=9.5, color=_GRAY, gap=6)
+
+    w.rule()
+    w.text("SYMPTOMS REPORTED", size=11.5, bold=True, gap=6)
+    if symptoms:
+        _symptom_block(w, symptoms)
+    else:
+        w.text("No symptoms were recorded.", size=9.5, color=_GRAY, gap=6)
 
     w.rule()
     w.text("COMPLETE CHANGE HISTORY", size=11.5, bold=True, gap=6)

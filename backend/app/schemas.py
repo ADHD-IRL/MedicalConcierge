@@ -187,6 +187,17 @@ class ListHistoryEvent(BaseModel):
     item_snapshot: MedListItem
 
 
+class SymptomReport(BaseModel):
+    """Something the person described about how they feel, in their own words.
+    Kept as part of the record so it reaches the clinician summary, whether or
+    not the panel run that it was written for finished."""
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    text: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    panel_headline: str | None = None
+
+
 class Baseline(BaseModel):
     """A named snapshot of the entire list at a point in time. The first one
     ('Original baseline') is created automatically; the user can set a new

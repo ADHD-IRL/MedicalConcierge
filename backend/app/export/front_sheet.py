@@ -101,6 +101,35 @@ def _short_name(item: MedListItem) -> str:
     return name
 
 
+def symptom_summary(symptoms: list[SymptomReport]) -> list[str]:
+    """One line per symptom series, most recently reported first: the
+    severity trend a clinician wants ('Fatigue 4 -> 7 over 5 check-ins')."""
+    series: dict[str, list[SymptomReport]] = {}
+    for s in sorted(symptoms, key=lambda s: s.created_at):
+        series.setdefault(s.label.lower(), []).append(s)
+    lines = []
+    for entries in sorted(series.values(), key=lambda e: e[-1].created_at, reverse=True):
+        last = entries[-1]
+        rated = [e for e in entries if e.severity is not None]
+        line = (last.name or "").strip() or None
+        bits = [line] if line else []
+        if rated:
+            first, latest = rated[0].severity, rated[-1].severity
+            bits.append(f"{latest}/10" if len(rated) == 1 or first == latest
+                        else f"{first} -> {latest}/10 ({'worse' if latest > first else 'better'})")
+        span = (f"{entries[0].created_at:%Y-%m-%d}" if len(entries) == 1 else
+                f"{entries[0].created_at:%Y-%m-%d} to {last.created_at:%Y-%m-%d}, {len(entries)} reports")
+        if last.onset:
+            span += f"; started {last.onset}"
+        detail = next((e.text for e in reversed(entries) if e.text), "")
+        head = " ".join(bits)
+        text = f"{head}  ({span})" if head else f"({span})"
+        if detail:
+            text += f'  "{detail}"'
+        lines.append(text)
+    return lines
+
+
 # --- layout primitives (operate on the shared _Writer) --------------------------
 
 
@@ -242,11 +271,8 @@ def render_front_sheet(w, d: FrontSheetData, margin: float, text_w: float) -> No
     # Symptoms.
     if d.symptoms:
         _section(w, "WHAT THE PATIENT HAS NOTICED")
-        for s in d.symptoms[:5]:
-            w.text(f'{s.created_at:%Y-%m-%d}  "{s.text}"', size=9.0, indent=6, gap=0.5)
-        if len(d.symptoms) > 5:
-            w.text(f"... {len(d.symptoms) - 5} earlier report(s) in the detail pages.", size=8.5,
-                   color=_GRAY, indent=6)
+        for line in symptom_summary(d.symptoms)[:6]:
+            w.text(line, size=9.0, indent=6, gap=0.5)
 
     # Agenda.
     flagged = [f for f in d.findings if f.severity in (FindingSeverity.major, FindingSeverity.moderate)]

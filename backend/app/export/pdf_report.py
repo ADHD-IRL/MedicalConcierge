@@ -194,8 +194,16 @@ def _finding_block(w: _Writer, finding: Finding) -> None:
 
 def _symptom_block(w: _Writer, symptoms: list[SymptomReport]) -> None:
     for report in symptoms:
-        w.text(report.created_at.strftime("%Y-%m-%d"), size=8.5, bold=True, color=_GRAY, gap=1)
-        w.text(f'"{report.text}"', size=9.5, indent=2, gap=1)
+        head = report.created_at.strftime("%Y-%m-%d")
+        if report.name:
+            head += f"  {report.name}"
+        if report.severity is not None:
+            head += f"  {report.severity}/10"
+        if report.onset:
+            head += f"  (started {report.onset})"
+        w.text(head, size=8.5, bold=True, color=_GRAY, gap=1)
+        if report.text:
+            w.text(f'"{report.text}"', size=9.5, indent=2, gap=1)
         if report.panel_headline:
             w.text(f"AI panel review headline: {report.panel_headline}",
                    size=8.0, color=_GRAY, indent=2, gap=1)

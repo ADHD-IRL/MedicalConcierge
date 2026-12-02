@@ -193,9 +193,16 @@ class SymptomReport(BaseModel):
     not the panel run that it was written for finished."""
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    text: str
+    text: str = ""
+    name: str | None = Field(None, description="Short label that groups entries into a series, e.g. 'Fatigue'.")
+    severity: int | None = Field(None, ge=0, le=10, description="0 = gone, 10 = worst imaginable.")
+    onset: str | None = Field(None, description="When it started, as the person put it (ISO date if picked).")
     created_at: datetime = Field(default_factory=datetime.utcnow)
     panel_headline: str | None = None
+
+    @property
+    def label(self) -> str:
+        return (self.name or self.text or "Symptom").strip()
 
 
 class Allergy(BaseModel):

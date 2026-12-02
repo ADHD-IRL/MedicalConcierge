@@ -12,7 +12,7 @@ read, so it must also be kept somewhere off this PC (a password manager).
     python -m app.backup init            create a key in backend/.env
     python -m app.backup now             take a backup immediately
     python -m app.backup status          where, how many, newest
-    python -m app.backup restore FILE OUT.sqlite3   decrypt a backup
+    python -m app.backup restore FILE OUTDIR    decrypt a backup into a new folder
 """
 
 from __future__ import annotations
@@ -26,6 +26,8 @@ import secrets
 import sqlite3
 import sys
 import tempfile
+import zipfile
+from io import BytesIO
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -36,7 +38,8 @@ from app.config import get_settings
 
 log = logging.getLogger("medconcierge.backup")
 
-MAGIC = b"MCBAK1"
+MAGIC = b"MCBAK1"   # one database, gzipped
+MAGIC2 = b"MCBAK2"  # every person's database, as a zip (family profiles)
 SUFFIX = ".mcbak"
 _ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
@@ -96,19 +99,34 @@ def _snapshot(db_path: str) -> bytes:
         return target.read_bytes()
 
 
-def encrypt(plain: bytes, key: bytes) -> bytes:
+def encrypt(plain: bytes, key: bytes, magic: bytes = MAGIC) -> bytes:
     nonce = secrets.token_bytes(12)
-    return MAGIC + nonce + AESGCM(key).encrypt(nonce, gzip.compress(plain), MAGIC)
+    body = gzip.compress(plain) if magic == MAGIC else plain
+    return magic + nonce + AESGCM(key).encrypt(nonce, body, magic)
 
 
-def decrypt(blob: bytes, key: bytes) -> bytes:
-    if not blob.startswith(MAGIC):
+def decrypt(blob: bytes, key: bytes) -> tuple[bytes, bytes]:
+    """Returns (magic, plaintext)."""
+    magic = blob[:len(MAGIC)]
+    if magic not in (MAGIC, MAGIC2):
         raise BackupError("Not a Medical Concierge backup file.")
-    nonce, body = blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:]
+    nonce, body = blob[len(magic):len(magic) + 12], blob[len(magic) + 12:]
     try:
-        return gzip.decompress(AESGCM(key).decrypt(nonce, body, MAGIC))
+        plain = AESGCM(key).decrypt(nonce, body, magic)
     except Exception as exc:  # noqa: BLE001
         raise BackupError("Could not decrypt - wrong BACKUP_KEY, or the file is damaged.") from exc
+    return magic, (gzip.decompress(plain) if magic == MAGIC else plain)
+
+
+def _bundle() -> bytes:
+    from app.people import all_db_files
+
+    buf = BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        for arcname, path in all_db_files().items():
+            if path.exists():
+                zf.writestr(arcname, _snapshot(str(path)))
+    return buf.getvalue()
 
 
 def list_backups(folder: Path | None = None) -> list[Path]:
@@ -128,7 +146,7 @@ def run_backup(folder: Path | None = None) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"medconcierge-{datetime.now():%Y%m%d-%H%M%S}{SUFFIX}"
     tmp = out.with_suffix(".partial")
-    tmp.write_bytes(encrypt(_snapshot(str(db)), key))
+    tmp.write_bytes(encrypt(_bundle(), key, MAGIC2))
     tmp.replace(out)  # never leave a half-written file that looks complete
     for old in list_backups(folder)[max(1, settings.backup_keep):]:
         try:
@@ -138,12 +156,31 @@ def run_backup(folder: Path | None = None) -> Path:
     return out
 
 
-def restore(src: Path, out: Path, key: str | None = None) -> None:
+def restore(src: Path, out: Path, key: str | None = None) -> list[Path]:
+    """Decrypts a backup into `out`: a database file for an old single-file
+    backup, or a folder (main.sqlite3 + people/) for a household backup."""
     if out.exists():
-        raise BackupError(f"{out} already exists - restore to a new file name.")
-    plain = decrypt(src.read_bytes(), _key(key))
-    out.write_bytes(plain)
-    sqlite3.connect(out).execute("PRAGMA integrity_check").fetchone()
+        raise BackupError(f"{out} already exists - restore to a new name.")
+    magic, plain = decrypt(src.read_bytes(), _key(key))
+    written: list[Path] = []
+    if magic == MAGIC:
+        out.write_bytes(plain)
+        written.append(out)
+    else:
+        out.mkdir(parents=True)
+        with zipfile.ZipFile(BytesIO(plain)) as zf:
+            for name in zf.namelist():
+                if name.startswith("/") or ".." in Path(name).parts:
+                    raise BackupError(f"Unexpected path in backup: {name}")
+                target = out / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(zf.read(name))
+                written.append(target)
+    for path in written:
+        with sqlite3.connect(path) as conn:
+            if conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise BackupError(f"{path.name} failed its integrity check.")
+    return written
 
 
 @dataclass
@@ -214,9 +251,10 @@ def main(argv: list[str]) -> int:
                   f"Newest: {st.last_at or 'none'}")
             return 0
         if cmd == "restore" and len(argv) == 4:
-            restore(Path(argv[2]), Path(argv[3]))
-            print(f"Restored to {argv[3]}. Point DB_PATH at it (or copy it over the old "
-                  "database while the app is stopped).")
+            for path in restore(Path(argv[2]), Path(argv[3])):
+                print(f"Restored {path}")
+            print("With the app stopped, copy main.sqlite3 over the database (DB_PATH) and the "
+                  "people folder next to it.")
             return 0
     except BackupError as exc:
         print(f"Error: {exc}")

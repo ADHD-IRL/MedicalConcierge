@@ -89,7 +89,9 @@
 </div>
 
 <script>
-const CACHE_KEY = 'mc_card_cache_v1';
+// One saved copy per person, so an offline card never shows the wrong person.
+const PERSON = (document.cookie.match(/(?:^|;\s*)mc_person=([^;]+)/) || [])[1] || 'main';
+const CACHE_KEY = 'mc_card_cache_v1:' + PERSON;
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

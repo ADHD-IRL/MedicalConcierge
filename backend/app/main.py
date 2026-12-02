@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app import backup
 from app.api.routes import router
 from app.config import get_settings
+from app.people import PersonContext
 from app.auth.guard import AuthGuard, announce_setup_if_needed
 from app.auth.routes import router as auth_router
 
@@ -33,6 +34,8 @@ app = FastAPI(title="Medical Concierge", lifespan=lifespan)
 # Every request passes the sign-in and cross-site checks first. See
 # app/auth/guard.py for the rules.
 app.add_middleware(AuthGuard)
+# Which family member's record a request is about (app/people.py).
+app.add_middleware(PersonContext)
 
 # The same router is served at both paths. `/api` is what the bundled web UI
 # has always used and keeps working unchanged; `/api/v1` is the versioned

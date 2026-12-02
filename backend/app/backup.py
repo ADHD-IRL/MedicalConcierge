@@ -1,0 +1,229 @@
+"""Encrypted, automatic backups of the whole database.
+
+One file, one PC: losing the disk would lose the history. While the app runs
+it takes a consistent snapshot (SQLite's online backup API, safe while in use)
+once a day, compresses it, encrypts it with AES-256-GCM, and keeps the newest
+`BACKUP_KEEP` files. The default folder is in OneDrive, so a copy leaves the
+PC - which is why it is encrypted first.
+
+The key lives in backend/.env as BACKUP_KEY. Without it the backups cannot be
+read, so it must also be kept somewhere off this PC (a password manager).
+
+    python -m app.backup init            create a key in backend/.env
+    python -m app.backup now             take a backup immediately
+    python -m app.backup status          where, how many, newest
+    python -m app.backup restore FILE OUT.sqlite3   decrypt a backup
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+import gzip
+import logging
+import os
+import secrets
+import sqlite3
+import sys
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from app.config import get_settings
+
+log = logging.getLogger("medconcierge.backup")
+
+MAGIC = b"MCBAK1"
+SUFFIX = ".mcbak"
+_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+
+class BackupError(RuntimeError):
+    pass
+
+
+def default_dir() -> Path:
+    onedrive = Path(os.environ.get("OneDrive") or Path.home() / "OneDrive")
+    if onedrive.is_dir():
+        return onedrive / "Medical Concierge backups"
+    return Path(get_settings().db_path).resolve().parent / "backups"
+
+
+def backup_dir() -> Path:
+    configured = get_settings().backup_dir.strip()
+    return Path(configured).expanduser() if configured else default_dir()
+
+
+def _key(raw: str | None = None) -> bytes:
+    raw = (raw if raw is not None else get_settings().backup_key).strip()
+    if not raw:
+        raise BackupError("No BACKUP_KEY set. Run: python -m app.backup init")
+    try:
+        key = base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4))
+    except Exception as exc:  # noqa: BLE001
+        raise BackupError("BACKUP_KEY is not valid base64.") from exc
+    if len(key) != 32:
+        raise BackupError("BACKUP_KEY must be 32 bytes (base64).")
+    return key
+
+
+def new_key() -> str:
+    return base64.urlsafe_b64encode(secrets.token_bytes(32)).decode().rstrip("=")
+
+
+def configured() -> bool:
+    try:
+        _key()
+        return True
+    except BackupError:
+        return False
+
+
+def _snapshot(db_path: str) -> bytes:
+    """Consistent copy of a live SQLite database."""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / "snap.sqlite3"
+        src = sqlite3.connect(db_path)
+        dst = sqlite3.connect(target)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        return target.read_bytes()
+
+
+def encrypt(plain: bytes, key: bytes) -> bytes:
+    nonce = secrets.token_bytes(12)
+    return MAGIC + nonce + AESGCM(key).encrypt(nonce, gzip.compress(plain), MAGIC)
+
+
+def decrypt(blob: bytes, key: bytes) -> bytes:
+    if not blob.startswith(MAGIC):
+        raise BackupError("Not a Medical Concierge backup file.")
+    nonce, body = blob[len(MAGIC):len(MAGIC) + 12], blob[len(MAGIC) + 12:]
+    try:
+        return gzip.decompress(AESGCM(key).decrypt(nonce, body, MAGIC))
+    except Exception as exc:  # noqa: BLE001
+        raise BackupError("Could not decrypt - wrong BACKUP_KEY, or the file is damaged.") from exc
+
+
+def list_backups(folder: Path | None = None) -> list[Path]:
+    folder = folder or backup_dir()
+    if not folder.is_dir():
+        return []
+    return sorted(folder.glob(f"medconcierge-*{SUFFIX}"), key=lambda p: p.name, reverse=True)
+
+
+def run_backup(folder: Path | None = None) -> Path:
+    settings = get_settings()
+    key = _key()
+    db = Path(settings.db_path)
+    if not db.exists():
+        raise BackupError(f"No database at {db}.")
+    folder = folder or backup_dir()
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"medconcierge-{datetime.now():%Y%m%d-%H%M%S}{SUFFIX}"
+    tmp = out.with_suffix(".partial")
+    tmp.write_bytes(encrypt(_snapshot(str(db)), key))
+    tmp.replace(out)  # never leave a half-written file that looks complete
+    for old in list_backups(folder)[max(1, settings.backup_keep):]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+    return out
+
+
+def restore(src: Path, out: Path, key: str | None = None) -> None:
+    if out.exists():
+        raise BackupError(f"{out} already exists - restore to a new file name.")
+    plain = decrypt(src.read_bytes(), _key(key))
+    out.write_bytes(plain)
+    sqlite3.connect(out).execute("PRAGMA integrity_check").fetchone()
+
+
+@dataclass
+class Status:
+    configured: bool
+    folder: str
+    count: int
+    last_at: datetime | None
+
+
+def status() -> Status:
+    files = list_backups()
+    last = datetime.fromtimestamp(files[0].stat().st_mtime) if files else None
+    return Status(configured(), str(backup_dir()), len(files), last)
+
+
+async def scheduler(stop: asyncio.Event) -> None:
+    """Runs inside the app: back up when the newest backup is older than the
+    interval, checking hourly. Quiet when no key is configured."""
+    settings = get_settings()
+    if not configured():
+        log.warning("Backups are OFF: no BACKUP_KEY. Run: python -m app.backup init")
+        return
+    interval = timedelta(hours=max(1, settings.backup_interval_hours))
+    while not stop.is_set():
+        try:
+            st = status()
+            if st.last_at is None or datetime.now() - st.last_at >= interval:
+                path = await asyncio.to_thread(run_backup)
+                log.warning("Backup written: %s", path)
+        except Exception as exc:  # noqa: BLE001 - a failed backup must not stop the app
+            log.error("Backup failed: %s", exc)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=3600)
+        except asyncio.TimeoutError:
+            pass
+
+
+# --- command line -------------------------------------------------------------
+
+
+def _init() -> int:
+    text = _ENV_FILE.read_text(encoding="utf-8") if _ENV_FILE.exists() else ""
+    for line in text.splitlines():
+        if line.strip().startswith("BACKUP_KEY=") and line.split("=", 1)[1].strip():
+            print(f"A BACKUP_KEY already exists in {_ENV_FILE}. Not replacing it.")
+            return 0
+    sep = "" if not text or text.endswith("\n") else "\n"
+    with _ENV_FILE.open("a", encoding="utf-8") as f:
+        f.write(f"{sep}# Encrypts backups. Keep a copy OFF this PC (password manager) - "
+                f"without it backups cannot be restored.\nBACKUP_KEY={new_key()}\n")
+    print(f"Backup key created in {_ENV_FILE} (BACKUP_KEY).")
+    print("Copy that value into your password manager now. Restart the app to start backups.")
+    return 0
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[1] if len(argv) > 1 else "status"
+    try:
+        if cmd == "init":
+            return _init()
+        if cmd == "now":
+            print(f"Backup written: {run_backup()}")
+            return 0
+        if cmd == "status":
+            st = status()
+            print(f"Key configured: {st.configured}\nFolder: {st.folder}\nBackups: {st.count}\n"
+                  f"Newest: {st.last_at or 'none'}")
+            return 0
+        if cmd == "restore" and len(argv) == 4:
+            restore(Path(argv[2]), Path(argv[3]))
+            print(f"Restored to {argv[3]}. Point DB_PATH at it (or copy it over the old "
+                  "database while the app is stopped).")
+            return 0
+    except BackupError as exc:
+        print(f"Error: {exc}")
+        return 1
+    print(__doc__)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

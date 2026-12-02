@@ -198,6 +198,50 @@ class SymptomReport(BaseModel):
     panel_headline: str | None = None
 
 
+class Allergy(BaseModel):
+    substance: str = Field(..., min_length=1, max_length=200)
+    reaction: str | None = Field(None, max_length=300)
+    severity: str | None = Field(None, max_length=40)  # mild | moderate | severe | unknown
+
+
+class Condition(BaseModel):
+    name: str = Field(..., min_length=1, max_length=200)
+    since: str | None = Field(None, max_length=40)
+    notes: str | None = Field(None, max_length=300)
+
+
+class EmergencyContact(BaseModel):
+    name: str = Field(..., min_length=1, max_length=120)
+    relationship: str | None = Field(None, max_length=60)
+    phone: str | None = Field(None, max_length=40)
+
+
+class HealthProfile(BaseModel):
+    """Who the record is about, and the facts a clinician or paramedic checks
+    first. `no_known_allergies` is separate from an empty allergy list:
+    "none" and "nobody has asked" are different answers."""
+
+    full_name: str | None = Field(None, max_length=120)
+    date_of_birth: str | None = Field(None, max_length=20)
+    allergies: list[Allergy] = Field(default_factory=list, max_length=50)
+    no_known_allergies: bool = False
+    conditions: list[Condition] = Field(default_factory=list, max_length=60)
+    emergency_contacts: list[EmergencyContact] = Field(default_factory=list, max_length=6)
+    primary_clinician: str | None = Field(None, max_length=160)
+    pharmacy: str | None = Field(None, max_length=160)
+    other_info: str | None = Field(
+        None, max_length=600,
+        description="Anything a responder must know: implanted devices, advance directive, language.",
+    )
+    updated_at: datetime | None = None
+
+    @property
+    def allergy_status(self) -> str:
+        if self.allergies:
+            return "listed"
+        return "none" if self.no_known_allergies else "unknown"
+
+
 class Baseline(BaseModel):
     """A named snapshot of the entire list at a point in time. The first one
     ('Original baseline') is created automatically; the user can set a new
@@ -242,6 +286,7 @@ class FindingCategory(str, Enum):
     supplement_supplement = "supplement_supplement"
     duplicate = "duplicate"
     depletion = "depletion"
+    allergy = "allergy"
 
 
 class Finding(BaseModel):

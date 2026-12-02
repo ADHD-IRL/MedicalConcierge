@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.common import make_rxnorm_client, process_document
 from app.config import get_settings
+from app.export.front_sheet import FrontSheetData, build_card_pdf
 from app.export.pdf_report import build_archive_pdf, build_panel_pdf, build_pdf
 from app.interactions.engine import evaluate
 from app.ingestion.file_loader import UnsupportedFileType
@@ -26,7 +27,15 @@ from app.panel import observations as panel_observations
 from app.panel.llm import PanelUnavailable
 from app.panel.registry import load_registry
 from app.panel.schemas import ObservationStatus
-from app.schemas import IngestResponse, MedListItem, RecordKind, SourceType, SymptomReport
+from app.interactions.allergy import allergy_findings
+from app.schemas import (
+    HealthProfile,
+    IngestResponse,
+    MedListItem,
+    RecordKind,
+    SourceType,
+    SymptomReport,
+)
 from app.storage.med_list import EDITABLE_FIELDS, MedListStore, item_to_record
 from app.storage.store import RecordStore
 
@@ -41,6 +50,28 @@ def get_store() -> RecordStore:
 
 def get_list_store() -> MedListStore:
     return MedListStore(get_settings().db_path)
+
+
+def _findings(records=None):
+    """Interaction screen plus the allergy cross-check, allergy matches first."""
+    records = _screening_records() if records is None else records
+    return allergy_findings(get_list_store().get_profile(), records) + evaluate(records)
+
+
+def _records_as_items(records) -> list[MedListItem]:
+    """Before a curated list exists, show raw records in item form."""
+    return [
+        MedListItem(
+            kind=r.kind,
+            name=r.extracted.name_as_written,
+            canonical_name=r.normalization.canonical_name,
+            ingredient_name=r.normalization.ingredient_name,
+            dosage=r.extracted.dosage,
+            frequency=r.extracted.frequency,
+            source_record_id=r.id,
+        )
+        for r in records
+    ]
 
 
 def _screening_records():
@@ -156,7 +187,7 @@ def list_labs():
 
 @router.get("/findings")
 def list_findings():
-    findings = evaluate(_screening_records())
+    findings = _findings()
     return {"findings": [f.model_dump(mode="json") for f in findings]}
 
 
@@ -223,7 +254,7 @@ def _record_for_assistant():
         "labs": store.list_labs(),
         "history": list_store.history(),
         "observations": list_store.list_observations(),
-        "findings": evaluate(_screening_records()),
+        "findings": _findings(),
         "review": list_store.latest_panel_review(),
     }
 
@@ -409,7 +440,7 @@ async def run_panel(request: PanelRequest):
     store = get_store()
     items = list_store.list_items()
     records = store.list_all()  # real extraction confidence, for the record auditor
-    findings = evaluate(_screening_records())
+    findings = _findings()
     labs = store.list_labs()
     prior = list_store.list_observations()
     answered = panel_observations.answered(prior)
@@ -459,6 +490,36 @@ async def run_panel(request: PanelRequest):
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+# --- backups ------------------------------------------------------------------
+
+
+@router.get("/backup/status")
+def backup_status():
+    from app import backup
+
+    st = backup.status()
+    return {
+        "configured": st.configured,
+        "count": st.count,
+        "last_at": st.last_at.isoformat() if st.last_at else None,
+    }
+
+
+# --- health profile -------------------------------------------------------------
+
+
+@router.get("/profile")
+def get_profile():
+    profile = get_list_store().get_profile()
+    return {"profile": profile.model_dump(mode="json"), "allergy_status": profile.allergy_status}
+
+
+@router.put("/profile")
+def put_profile(body: HealthProfile):
+    profile = get_list_store().save_profile(body)
+    return {"profile": profile.model_dump(mode="json"), "allergy_status": profile.allergy_status}
 
 
 # --- symptom reports -----------------------------------------------------------
@@ -597,9 +658,10 @@ def reset_all():
         items=list_store.list_items(),
         baselines=list_store.list_baselines(),
         history=list_store.history(),
-        findings=evaluate(_screening_records()),
+        findings=_findings(),
         labs=store.list_labs(),
         symptoms=list_store.list_symptoms(),
+        profile=list_store.get_profile(),
     )
 
     store.clear_all()
@@ -626,19 +688,45 @@ def export_records(format: str = "json"):
             "baselines": [b.model_dump(mode="json") for b in list_store.list_baselines()],
             "history": [e.model_dump(mode="json") for e in list_store.history()],
             "symptoms": [x.model_dump(mode="json") for x in list_store.list_symptoms()],
+            "profile": list_store.get_profile().model_dump(mode="json"),
         }
 
     if format == "pdf":
+        list_store = get_list_store()
         screening = _screening_records()
+        findings = _findings(screening)
+        symptoms = list_store.list_symptoms()
+        front = FrontSheetData(
+            profile=list_store.get_profile(),
+            items=list_store.list_items() or _records_as_items(screening),
+            records=records,
+            history=list_store.history(),
+            findings=findings,
+            symptoms=symptoms,
+            open_questions=[o.text for o in list_store.list_observations()
+                            if o.status == ObservationStatus.open],
+        )
         pdf_bytes = build_pdf(
-            screening, findings=evaluate(screening), labs=get_store().list_labs(),
-            symptoms=get_list_store().list_symptoms(),
+            screening, findings=findings, labs=store.list_labs(),
+            symptoms=symptoms, front=front,
         )
         filename = f"medication_summary_{date.today().isoformat()}.pdf"
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
+
+    if format == "card":
+        list_store = get_list_store()
+        pdf_bytes = build_card_pdf(
+            list_store.get_profile(),
+            list_store.list_items() or _records_as_items(_screening_records()),
+        )
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=emergency_card.pdf"},
         )
 
     if format == "csv":

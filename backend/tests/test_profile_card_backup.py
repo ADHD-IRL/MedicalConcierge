@@ -172,20 +172,45 @@ def test_backup_round_trip_encrypted_and_pruned(backup_env):
     assert len(kept) <= 2 and paths[-1] in kept
 
     blob = paths[-1].read_bytes()
-    assert blob.startswith(backup.MAGIC) and b"hello" not in blob and b"SQLite" not in blob
+    assert blob.startswith(backup.MAGIC2) and b"hello" not in blob and b"SQLite" not in blob
 
-    out = backup_env / "restored.sqlite3"
-    backup.restore(paths[-1], out)
-    with sqlite3.connect(out) as c:
+    out = backup_env / "restored"
+    written = backup.restore(paths[-1], out)
+    assert (out / "main.sqlite3") in written
+    with sqlite3.connect(out / "main.sqlite3") as c:
         assert c.execute("SELECT v FROM t").fetchone()[0] == "hello"
 
     with pytest.raises(backup.BackupError):
-        backup.restore(paths[-1], backup_env / "other.sqlite3", key=backup.new_key())
+        backup.restore(paths[-1], backup_env / "other", key=backup.new_key())
     with pytest.raises(backup.BackupError):
         backup.restore(paths[-1], out)  # refuses to overwrite
 
     st = backup.status()
     assert st.configured and st.count == len(kept) and st.last_at is not None
+
+
+def test_backup_includes_every_person(backup_env):
+    from app import people
+
+    person = people.PeopleStore().create("Second person")
+    path = Path(people.db_path_for(person.id))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as c:
+        c.execute("CREATE TABLE t (v TEXT)")
+        c.execute("INSERT INTO t VALUES ('second')")
+    out = backup_env / "restored"
+    backup.restore(backup.run_backup(), out)
+    with sqlite3.connect(out / "people" / f"{person.id}.sqlite3") as c:
+        assert c.execute("SELECT v FROM t").fetchone()[0] == "second"
+
+
+def test_old_single_file_backup_still_restores(backup_env):
+    old = backup_env / "old.mcbak"
+    old.write_bytes(backup.encrypt(backup._snapshot(str(backup_env / "live.sqlite3")), backup._key()))
+    out = backup_env / "old-restored.sqlite3"
+    backup.restore(old, out)
+    with sqlite3.connect(out) as c:
+        assert c.execute("SELECT v FROM t").fetchone()[0] == "hello"
 
 
 def test_backup_needs_key(tmp_path, monkeypatch):

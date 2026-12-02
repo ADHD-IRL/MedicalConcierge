@@ -27,6 +27,7 @@ from app.panel import observations as panel_observations
 from app.panel.llm import PanelUnavailable
 from app.panel.registry import load_registry
 from app.panel.schemas import ObservationStatus
+from app import people
 from app.interactions.allergy import allergy_findings
 from app.schemas import (
     HealthProfile,
@@ -45,11 +46,11 @@ MAX_UPLOAD_BYTES = 30_000_000  # sanity cap; images are downscaled after this ga
 
 
 def get_store() -> RecordStore:
-    return RecordStore(get_settings().db_path)
+    return RecordStore(people.current_db_path())
 
 
 def get_list_store() -> MedListStore:
-    return MedListStore(get_settings().db_path)
+    return MedListStore(people.current_db_path())
 
 
 def _findings(records=None):
@@ -417,6 +418,9 @@ def dismiss_observation(observation_id: str):
 
 class PanelRequest(BaseModel):
     note: str = Field("", max_length=4000)
+    # A symptom already saved from the log: the run attaches its headline to
+    # that entry instead of saving the note as a new one.
+    symptom_id: str | None = None
 
 
 @router.post("/panel")
@@ -447,8 +451,8 @@ async def run_panel(request: PanelRequest):
 
     # What the person described goes into their record for the clinician
     # summary before the run starts, so it is kept even if the run fails.
-    symptom = None
-    if request.note.strip():
+    symptom = list_store.get_symptom(request.symptom_id) if request.symptom_id else None
+    if symptom is None and request.note.strip():
         symptom = list_store.add_symptom(SymptomReport(text=request.note.strip()))
 
     async def stream():
@@ -492,6 +496,57 @@ async def run_panel(request: PanelRequest):
     )
 
 
+# --- family profiles -----------------------------------------------------------
+
+
+class PersonRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+def _people_payload():
+    store = people.PeopleStore()
+    active = people.active_id()
+    return {"people": [p.as_dict(active) for p in store.list()], "active": active}
+
+
+@router.get("/people")
+def list_people():
+    return _people_payload()
+
+
+@router.post("/people")
+def add_person(body: PersonRequest, response: Response):
+    person = people.PeopleStore().create(body.name.strip())
+    _select(response, person.id)
+    people.current_person.set(person.id)
+    return _people_payload()
+
+
+@router.patch("/people/{person_id}")
+def rename_person(person_id: str, body: PersonRequest):
+    store = people.PeopleStore()
+    if store.get(person_id) is None:
+        raise HTTPException(status_code=404, detail="No such person.")
+    store.rename(person_id, body.name.strip())
+    return _people_payload()
+
+
+@router.post("/people/{person_id}/select")
+def select_person(person_id: str, response: Response):
+    if people.PeopleStore().get(person_id) is None:
+        raise HTTPException(status_code=404, detail="No such person.")
+    _select(response, person_id)
+    people.current_person.set(person_id)
+    return _people_payload()
+
+
+def _select(response: Response, person_id: str) -> None:
+    # Per device: which person this browser is looking at. Not a secret - the
+    # sign-in cookie is what grants access - but kept same-site like it.
+    response.set_cookie(people.COOKIE, person_id, max_age=400 * 24 * 3600,
+                        samesite="strict", httponly=False, path="/")
+
+
 # --- backups ------------------------------------------------------------------
 
 
@@ -526,7 +581,10 @@ def put_profile(body: HealthProfile):
 
 
 class SymptomRequest(BaseModel):
-    text: str = Field(..., min_length=1, max_length=4000)
+    text: str = Field("", max_length=4000)
+    name: str | None = Field(None, max_length=80)
+    severity: int | None = Field(None, ge=0, le=10)
+    onset: str | None = Field(None, max_length=40)
 
 
 @router.get("/symptoms")
@@ -538,9 +596,11 @@ def list_symptoms():
 def add_symptom(body: SymptomRequest):
     """Save a symptom to the record without running the panel."""
     text = body.text.strip()
-    if not text:
+    name = (body.name or "").strip() or None
+    if not text and not name:
         raise HTTPException(status_code=422, detail="Describe the symptom first.")
-    report = get_list_store().add_symptom(SymptomReport(text=text))
+    report = get_list_store().add_symptom(SymptomReport(
+        text=text, name=name, severity=body.severity, onset=(body.onset or "").strip() or None))
     return {"symptom": report.model_dump(mode="json")}
 
 

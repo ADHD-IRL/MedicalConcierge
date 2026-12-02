@@ -797,6 +797,77 @@
   .menu-note { font-size: .72rem; color: var(--text-dim); align-self: center; padding: 0 .3rem; }
   .menu-note.off { color: var(--warn); }
 
+  /* --- person switcher (header) --- */
+  .person { position: relative; }
+  .person-btn {
+    display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; font: inherit;
+    font-size: .86rem; font-weight: 650; color: var(--text); background: var(--surface-2);
+    border: 1px solid var(--border); border-radius: 999px; padding: .22rem .7rem .22rem .25rem;
+    max-width: 180px;
+  }
+  .person-btn:hover { border-color: var(--accent); }
+  .person-btn .pname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .avatar {
+    flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center;
+    font-size: .78rem; font-weight: 750; color: #fff; background: var(--accent);
+  }
+  .person-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: var(--elev-3, var(--shadow)); padding: .35rem;
+  }
+  .person-menu[hidden] { display: none; }
+  .person-menu button {
+    all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: .55rem;
+    padding: .45rem .55rem; border-radius: 9px; cursor: pointer; font-size: .88rem;
+  }
+  .person-menu button:hover, .person-menu button:focus-visible { background: var(--surface-2); }
+  .person-menu button[aria-current="true"] { font-weight: 700; }
+  .person-menu hr { border: 0; border-top: 1px solid var(--border); margin: .3rem 0; }
+  .person-menu .pm-note { font-size: .74rem; color: var(--text-dim); padding: .2rem .55rem .35rem; }
+  @media (max-width: 700px) { .person-btn { max-width: 130px; font-size: .8rem; } }
+  @media (max-width: 480px) {
+    header h1 { font-size: 1rem; }
+    header .health { display: none; }
+    .person-btn { max-width: 112px; }
+  }
+
+  /* --- timeline tab --- */
+  .sev { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: .25rem; }
+  .sev button {
+    all: unset; box-sizing: border-box; cursor: pointer; text-align: center; font-weight: 700;
+    font-size: .85rem; padding: .45rem 0; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text);
+  }
+  .sev button:hover { border-color: var(--accent); }
+  .sev button[aria-checked="true"] { color: #fff; border-color: transparent; }
+  .sev button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .sev.small { gap: .2rem; }
+  .sev.small button { font-size: .76rem; padding: .3rem 0; }
+  .sev-scale { display: flex; justify-content: space-between; font-size: .72rem; color: var(--text-dim); margin-top: .2rem; }
+  .checkin { padding: .6rem 0; border-top: 1px solid var(--border); }
+  .checkin:first-child { border-top: 0; padding-top: 0; }
+  .checkin-head { display: flex; justify-content: space-between; gap: .6rem; margin-bottom: .35rem; font-size: .88rem; }
+  .checkin-head b { font-weight: 700; }
+  .checkin-head span { color: var(--text-dim); font-size: .8rem; }
+  .tl-range { display: inline-flex; gap: .25rem; margin-left: auto; }
+  .tl-range button { font-size: .76rem; }
+  .tl-range button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .tl-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .6rem; }
+  .tl-head h2 { margin: 0; }
+  #tlChart svg { display: block; width: 100%; height: auto; }
+  #tlChart [data-tl] { cursor: pointer; }
+  .tl-legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; font-size: .76rem; color: var(--text-dim); margin-top: .5rem; }
+  .tl-legend i { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .3rem; vertical-align: -1px; }
+  .tl-detail {
+    margin-top: .7rem; border: 1px solid var(--border); border-radius: 10px; padding: .6rem .8rem;
+    background: var(--surface-2); font-size: .86rem;
+  }
+  .tl-detail[hidden] { display: none; }
+  .tl-detail ul { margin: .2rem 0 0; padding-left: 1.1rem; }
+  .sev-chip { display: inline-block; min-width: 2.6rem; text-align: center; border-radius: 999px; padding: 0 .45rem;
+    font-size: .74rem; font-weight: 700; color: #fff; margin-left: .35rem; }
+
   /* --- quick actions under the tiles --- */
   .quick { display: grid; grid-template-columns: 1.6fr 1fr; gap: .8rem; }
   @media (max-width: 700px) { .quick { grid-template-columns: 1fr; gap: .55rem; } }
@@ -916,7 +987,11 @@
   /* --- header menu: inline on desktop, a dropdown behind ⋯ on phones --- */
   .header-menu { display: flex; gap: .5rem; align-items: center; }
   .menu-toggle { display: none; }
-  @media (max-width: 700px) {
+  /* The menu folds behind the button below laptop width: with the person
+     switcher the inline row would squeeze the title onto three lines. */
+  @media (max-width: 1100px) {
+    header .sub { display: none; }
+    header h1 { white-space: nowrap; }
     /* A blurred, see-through header also blurs the dropdown hanging off it. */
     header { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
     .menu-toggle {
@@ -1041,6 +1116,13 @@
     <div class="sub">Your personal medication &amp; supplement record</div>
   </div>
   <div class="spacer"></div>
+  <div class="person" id="personWrap" hidden>
+    <button class="person-btn" id="personBtn" aria-haspopup="true" aria-expanded="false" aria-controls="personMenu"
+      title="Whose record you're looking at">
+      <span class="avatar" id="personAvatar" aria-hidden="true">?</span><span class="pname" id="personName"></span><span aria-hidden="true">&#9662;</span>
+    </button>
+    <div class="person-menu" id="personMenu" hidden></div>
+  </div>
   <div class="health"><span class="dot" id="healthDot"></span><span id="healthText">Checking&hellip;</span></div>
   <!-- On phones these fold into a menu so the header stays one slim line. -->
   <button class="btn tiny menu-toggle" id="menuBtn" aria-expanded="false" aria-controls="headerMenu" aria-label="Menu">&#8943;</button>
@@ -1061,6 +1143,7 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
   <button role="tab" data-tab="today" aria-selected="true"><span class="tab-ico" aria-hidden="true">&#9737;</span><span>Today</span><span class="tab-dot" id="todayDot"></span></button>
   <button role="tab" data-tab="meds" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#9776;</span><span>Meds</span></button>
+  <button role="tab" data-tab="timeline" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128200;</span><span>Timeline</span></button>
   <button role="tab" data-tab="ask" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128172;</span><span>Ask</span></button>
   <button role="tab" data-tab="docs" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128196;</span><span>Documents</span></button>
 </nav>
@@ -1082,11 +1165,11 @@
   <div class="stats" id="stats" aria-label="At a glance"></div>
 
   <div class="quick">
-    <button class="symptom-cta" id="symptomCta" data-go="panelNote">
+    <button class="symptom-cta" id="symptomCta" data-go="symName">
       <span class="sc-ico" aria-hidden="true">&#129658;</span>
       <span class="sc-text">
         <span class="sc-title">Describe a symptom</span>
-        <span class="sc-sub" id="symptomCtaSub">Saved for your doctor, then reviewed by the expert panel</span>
+        <span class="sc-sub" id="symptomCtaSub">Rate it 0&ndash;10; it's dated and kept for your doctor</span>
       </span>
       <span class="sc-go" aria-hidden="true">&rsaquo;</span>
     </button>
@@ -1196,6 +1279,68 @@
 
 </div>
 
+<!-- ===================== TIMELINE ===================== -->
+<div class="tab-pane" data-pane="timeline" hidden>
+
+  <section class="card" id="logCard">
+    <h2>Log a symptom</h2>
+    <p class="panel-intro">Dated and kept for your doctor. Rate it again whenever it changes and the
+      trend shows up below, next to your medicine changes.</p>
+    <form class="pf-form" id="symForm" autocomplete="off">
+      <div class="pf-two">
+        <div><label class="pf-l" for="symName">What is it?</label>
+          <input id="symName" list="symNames" maxlength="80" placeholder="e.g. Fatigue, dizziness, headache" />
+          <datalist id="symNames"></datalist></div>
+        <div><label class="pf-l" for="symOnset">Since when? <span class="pf-dim">(optional)</span></label>
+          <input id="symOnset" type="date" /></div>
+      </div>
+      <label class="pf-l" id="sevLabel">How bad is it right now? <span class="pf-dim" id="sevWord"></span></label>
+      <div class="sev" id="sevPicker" role="radiogroup" aria-labelledby="sevLabel"></div>
+      <div class="sev-scale"><span>0 gone</span><span>5 moderate</span><span>10 worst</span></div>
+      <label class="pf-l" for="symText">Details <span class="pf-dim">(optional)</span></label>
+      <textarea id="symText" maxlength="4000" placeholder="What it's like, when it happens, what makes it better or worse"></textarea>
+      <div class="pf-actions">
+        <button class="btn" type="submit">Save</button>
+        <button class="btn ghost" type="button" id="symAskBtn">Save and ask the expert panel</button>
+      </div>
+      <div class="status" id="symStatus"></div>
+    </form>
+  </section>
+
+  <section class="card" id="checkinCard" hidden>
+    <h2>Quick check-in</h2>
+    <p class="panel-intro">How are these today? One tap records it.</p>
+    <div id="checkins"></div>
+  </section>
+
+  <section class="card" id="timelineCard">
+    <div class="tl-head">
+      <h2>Symptoms and medicine changes</h2>
+      <div class="tl-range" id="tlRange" role="group" aria-label="Time range">
+        <button class="btn tiny" data-days="30">30 days</button>
+        <button class="btn tiny" data-days="90" aria-pressed="true">90 days</button>
+        <button class="btn tiny" data-days="365">1 year</button>
+        <button class="btn tiny" data-days="0">All</button>
+      </div>
+    </div>
+    <div id="tlChart"></div>
+    <div class="tl-legend">
+      <span><i style="background:var(--good)"></i>medicine added</span>
+      <span><i style="background:var(--bad)"></i>stopped</span>
+      <span><i style="background:var(--warn)"></i>changed</span>
+      <span>Dots: severity 0&ndash;10. Tap any mark for details.</span>
+    </div>
+    <div class="tl-detail" id="tlDetail" hidden></div>
+  </section>
+
+  <section class="card" id="symSection" hidden>
+    <h2>Symptom log</h2>
+    <p class="panel-intro">Included, with dates, in the PDF for your doctor.</p>
+    <div id="symList"></div>
+  </section>
+
+</div>
+
 <!-- ===================== ASK ===================== -->
 <div class="tab-pane" data-pane="ask" hidden>
 
@@ -1222,13 +1367,13 @@
       your list, argues, and reports what they <em>couldn't</em> agree on. Separate from the
       reference-list check on the Today tab.
     </p>
-    <label class="symptom-label" for="panelNote">Describe a symptom <span style="font-weight:500; color:var(--text-dim)">(optional)</span></label>
+    <label class="symptom-label" for="panelNote">Anything the panel should know <span style="font-weight:500; color:var(--text-dim)">(optional)</span></label>
     <textarea id="panelNote" maxlength="4000"
       placeholder="What have you noticed, and since when? e.g. &quot;exhausted since the new prescription in March&quot; or &quot;bruising more easily lately&quot;."></textarea>
-    <p class="symptom-saved-note">What you write here is saved to your record and printed in the PDF for your doctor.</p>
+    <p class="symptom-saved-note">Saved to your symptom log (Timeline tab) and printed in the PDF for your doctor.</p>
     <div class="panel-btns">
       <button class="btn" id="panelBtn">Convene the panel</button>
-      <button class="btn ghost" id="symptomSaveBtn">Just save it to my record</button>
+      <button class="btn ghost" data-go="symName">Log a symptom with a rating</button>
     </div>
     <div class="status" id="symptomStatus"></div>
     <button class="btn tiny" id="panelPdfBtn" hidden style="margin-top:.5rem">&#128462; PDF of these questions</button>
@@ -1244,11 +1389,6 @@
       <div id="obsList"></div>
     </div>
     <div id="panelResult" hidden></div>
-    <div class="sym-list" id="symSection" hidden>
-      <div class="panel-h3">Symptoms in your record</div>
-      <p class="panel-intro">Included, with dates, in the PDF for your doctor.</p>
-      <div id="symList"></div>
-    </div>
     <div class="warn-note" id="panelFoot" hidden>
       Every expert here is generated by the same underlying model, so several of them agreeing
       is much weaker evidence than several independent clinicians agreeing. Nothing here is an
@@ -1567,7 +1707,7 @@ $('panelBtn').addEventListener('click', async () => {
     const res = await fetch('/api/panel', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ note: $('panelNote').value })
+      body: JSON.stringify({ note: $('panelNote').value, symptom_id: pendingSymptomId })
     });
     if (!res.ok) {
       let msg = res.statusText;
@@ -1605,6 +1745,7 @@ $('panelBtn').addEventListener('click', async () => {
           renderPanel(ev.review);
           loadObservations();  // the run just produced a fresh set to chase
           $('panelNote').value = '';
+          pendingSymptomId = null;
         }
       }
     }
@@ -1759,8 +1900,14 @@ $('pfForm').addEventListener('submit', async (e) => {
   }
 });
 
-// --- symptoms in the record ---
+// --- symptoms in the record + timeline ---
 let symptoms = [];
+let medHistory = [];
+let pendingSymptomId = null;  // a logged symptom the next panel run is about
+let tlDays = 90;
+let tlItems = [];
+let formSev = null;
+
 async function loadSymptoms() {
   try {
     const res = await fetch('/api/symptoms');
@@ -1769,51 +1916,312 @@ async function loadSymptoms() {
   } catch { return; }
   renderSymptoms();
 }
-function symDate(iso) {
-  // Stored as naive UTC; read it as UTC so the local date is right.
-  return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z').toLocaleDateString();
+async function loadTimeline() {
+  try {
+    const res = await fetch('/api/list/history');
+    if (res.ok) medHistory = (await res.json()).events || [];
+  } catch {}
+  renderTimeline();
 }
+function utc(iso) { return new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(iso) ? iso : iso + 'Z'); }
+function symDate(iso) { return utc(iso).toLocaleDateString(); }
+function sevColor(v) { return v == null ? 'var(--text-dim)' : 'hsl(' + Math.round(140 - v * 14) + ' 62% 42%)'; }
+function sevWord(v) { return v == null ? '' : v === 0 ? 'gone' : v <= 3 ? 'mild' : v <= 6 ? 'moderate' : v <= 9 ? 'severe' : 'worst imaginable'; }
+function symLabel(x) { return (x.name || x.text || 'Symptom').trim(); }
+function symSeries() {
+  const m = new Map();
+  [...symptoms].sort((a, b) => utc(a.created_at) - utc(b.created_at)).forEach(x => {
+    const key = symLabel(x).toLowerCase();
+    if (!m.has(key)) m.set(key, { label: symLabel(x), named: !!x.name, entries: [] });
+    m.get(key).entries.push(x);
+  });
+  return [...m.values()].sort((a, b) => utc(b.entries.at(-1).created_at) - utc(a.entries.at(-1).created_at));
+}
+function sevButtons(selected, attr) {
+  let h = '';
+  for (let v = 0; v <= 10; v++) {
+    const on = v === selected;
+    h += '<button type="button" role="radio" aria-checked="' + on + '" ' + attr + '="' + v + '"' +
+      (on ? ' style="background:' + sevColor(v) + '"' : '') + ' aria-label="' + v + ', ' + sevWord(v) + '">' + v + '</button>';
+  }
+  return h;
+}
+function renderSevPicker() {
+  $('sevPicker').innerHTML = sevButtons(formSev, 'data-sev');
+  $('sevWord').textContent = formSev == null ? '' : '— ' + formSev + ', ' + sevWord(formSev);
+}
+$('sevPicker').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sev]'); if (!b) return;
+  const v = Number(b.dataset.sev);
+  formSev = formSev === v ? null : v;
+  renderSevPicker();
+});
+
 function renderSymptoms() {
+  const series = symSeries();
+  // log, newest first
   $('symSection').hidden = symptoms.length === 0;
   $('symList').innerHTML = symptoms.map(x =>
     '<div class="sym-item"><div class="sym-body">' +
-      '<div class="sym-date">' + esc(symDate(x.created_at)) + '</div>' +
-      '<div class="sym-text">' + esc(x.text) + '</div>' +
+      '<div class="sym-date">' + esc(symDate(x.created_at)) + (x.onset ? ' &middot; started ' + esc(x.onset) : '') + '</div>' +
+      '<div class="sym-text"><b>' + esc(x.name || '') + '</b>' +
+        (x.severity != null ? '<span class="sev-chip" style="background:' + sevColor(x.severity) + '">' + x.severity + '/10</span>' : '') +
+        (x.text ? (x.name ? '<br>' : '') + esc(x.text) : '') + '</div>' +
       (x.panel_headline ? '<div class="sym-head">Panel: ' + esc(x.panel_headline) + '</div>' : '') +
-    '</div><button class="btn tiny" data-sym-del="' + esc(x.id) + '" aria-label="Remove this symptom">Remove</button></div>'
+    '</div><button class="btn tiny" data-sym-del="' + esc(x.id) + '" aria-label="Remove this entry">Remove</button></div>'
   ).join('');
-  const n = symptoms.length;
+  // names to pick from
+  $('symNames').innerHTML = series.filter(x => x.named).map(x => '<option value="' + esc(x.label) + '">').join('');
+  // quick check-ins: named symptoms active in the last 60 days, not reported gone
+  const recent = series.filter(x => x.named && (Date.now() - utc(x.entries.at(-1).created_at)) < 60 * 864e5
+    && x.entries.at(-1).severity !== 0).slice(0, 5);
+  $('checkinCard').hidden = recent.length === 0;
+  $('checkins').innerHTML = recent.map((x, i) => {
+    const last = x.entries.at(-1);
+    return '<div class="checkin"><div class="checkin-head"><b>' + esc(x.label) + '</b><span>last ' +
+      (last.severity != null ? last.severity + '/10, ' : '') + esc(symDate(last.created_at)) + '</span></div>' +
+      '<div class="sev small" role="radiogroup" aria-label="' + esc(x.label) + ' today">' +
+      sevButtons(null, 'data-ci-' + i) + '</div></div>';
+  }).join('');
+  $('checkins').dataset.names = JSON.stringify(recent.map(x => x.label));
+  // Today button
+  const n = series.length;
   $('symptomCtaSub').textContent = n
-    ? n + (n === 1 ? ' symptom' : ' symptoms') + ' in your record for your doctor · add another'
-    : 'Saved for your doctor, then reviewed by the expert panel';
+    ? n + (n === 1 ? ' symptom' : ' symptoms') + ' tracked for your doctor · log or rate one'
+    : 'Rate it 0–10; it’s dated and kept for your doctor';
+  renderTimeline();
 }
+
+$('checkins').addEventListener('click', async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const attr = [...b.attributes].find(a => a.name.startsWith('data-ci-')); if (!attr) return;
+  const name = JSON.parse($('checkins').dataset.names || '[]').at(Number(attr.name.slice(8)));
+  if (!name) return;
+  b.closest('.sev').querySelectorAll('button').forEach(x => { x.disabled = true; });
+  await fetch('/api/symptoms', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, severity: Number(attr.value) }) });
+  loadSymptoms();
+});
+
 $('symList').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-sym-del]');
   if (!b) return;
-  if (!confirm('Remove this symptom from your record? It will no longer appear in the PDF for your doctor.')) return;
+  if (!confirm('Remove this entry from your record? It will no longer appear in the PDF for your doctor.')) return;
   b.disabled = true;
   const res = await fetch('/api/symptoms/' + encodeURIComponent(b.dataset.symDel), { method: 'DELETE' });
   if (!res.ok) { b.disabled = false; return; }
   loadSymptoms();
 });
-$('symptomSaveBtn').addEventListener('click', async () => {
-  const text = $('panelNote').value.trim();
-  const st = $('symptomStatus');
-  if (!text) { st.textContent = 'Describe the symptom first.'; $('panelNote').focus(); return; }
-  const btn = $('symptomSaveBtn');
-  btn.disabled = true;
-  try {
-    const res = await fetch('/api/symptoms', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text })
+
+async function saveSymptomForm() {
+  const name = $('symName').value.trim(), text = $('symText').value.trim(), onset = $('symOnset').value || null;
+  const st = $('symStatus');
+  if (!name) { st.textContent = 'Give it a short name first, e.g. "Fatigue".'; $('symName').focus(); return null; }
+  const res = await fetch('/api/symptoms', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, severity: formSev, onset, text })
+  });
+  if (!res.ok) { st.textContent = 'Could not save: ' + ((await res.json().catch(() => ({}))).detail || res.statusText); return null; }
+  const saved = (await res.json()).symptom;
+  $('symForm').reset(); formSev = null; renderSevPicker();
+  st.textContent = 'Saved. It will be in the PDF for your doctor.';
+  loadSymptoms();
+  return saved;
+}
+$('symForm').addEventListener('submit', (e) => { e.preventDefault(); saveSymptomForm(); });
+$('symAskBtn').addEventListener('click', async () => {
+  const x = await saveSymptomForm(); if (!x) return;
+  pendingSymptomId = x.id;
+  $('panelNote').value = x.name + (x.severity != null ? ' (' + x.severity + '/10)' : '') +
+    (x.onset ? ', since ' + x.onset : '') + (x.text ? ': ' + x.text : '');
+  showTab('ask');
+  $('panelCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  $('symptomStatus').textContent = 'Your symptom is filled in below. Press "Convene the panel" when you’re ready.';
+});
+
+$('tlRange').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-days]'); if (!b) return;
+  tlDays = Number(b.dataset.days);
+  $('tlRange').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  renderTimeline();
+});
+
+function renderTimeline() {
+  const box = $('tlChart');
+  if (!box || box.closest('.tab-pane').hidden) return;  // drawn at its real width when shown
+  const DAY = 864e5, now = Date.now();
+  const medEv = medHistory.filter(e => ['created', 'stopped', 'reactivated', 'updated'].includes(e.action));
+  const times = [...symptoms.map(x => utc(x.created_at).getTime()), ...medEv.map(e => utc(e.timestamp).getTime())];
+  $('tlDetail').hidden = true;
+  if (!times.length) {
+    box.innerHTML = '<div class="empty"><span class="big">&#128200;</span>Log a symptom above and it appears here, ' +
+      'next to every medicine you add, stop or change.</div>';
+    return;
+  }
+  const from = tlDays ? now - tlDays * DAY : Math.min(...times) - DAY;
+  const to = now + DAY / 2;
+  const W = Math.max(320, Math.round(box.clientWidth || 700));
+  const narrow = W < 520, L = narrow ? 92 : 150, Rr = W - 12;
+  const X = t => L + (t - from) / (to - from) * (Rr - L);
+  const inRange = t => t >= from && t <= to;
+  const series = symSeries().filter(x => x.entries.some(e => inRange(utc(e.created_at).getTime())));
+  const clusters = [];
+  medEv.forEach(e => {
+    const t = utc(e.timestamp); if (!inRange(t.getTime())) return;
+    const key = t.toDateString();
+    let c = clusters.find(c => c.key === key);
+    if (!c) { c = { key, t: t.getTime(), ev: [] }; clusters.push(c); }
+    c.ev.push(e);
+  });
+  const top = 8, medH = 46, laneH = 70, axisH = 30;
+  const H = top + medH + Math.max(1, series.length) * laneH + axisH;
+  const fs = narrow ? 11 : 12;
+  tlItems = [];
+  const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + '…' : t;
+  let g = '';
+  // lane backgrounds + labels
+  g += '<text x="10" y="' + (top + 27) + '" style="fill:var(--text-dim);font-size:' + fs + 'px;font-weight:650">Medicines</text>';
+  g += '<line x1="0" x2="' + W + '" y1="' + (top + medH) + '" y2="' + (top + medH) + '" style="stroke:var(--border)"/>';
+  // guide lines through every lane at each medicine change
+  clusters.forEach(c => {
+    g += '<line x1="' + X(c.t) + '" x2="' + X(c.t) + '" y1="' + (top + medH) + '" y2="' + (H - axisH) +
+      '" style="stroke:var(--border);stroke-dasharray:3 4"/>';
+  });
+  // medicine markers
+  clusters.forEach(c => {
+    const stopped = c.ev.some(e => e.action === 'stopped');
+    const added = c.ev.every(e => e.action === 'created' || e.action === 'reactivated');
+    const col = stopped ? 'var(--bad)' : added ? 'var(--good)' : 'var(--warn)';
+    const x = X(c.t), y = top + medH / 2, i = tlItems.push({ kind: 'med', c }) - 1;
+    const names = c.ev.map(e => (e.item_snapshot.canonical_name || e.item_snapshot.name)).slice(0, 8).join(', ');
+    g += '<g data-tl="' + i + '"><title>' + esc(new Date(c.t).toLocaleDateString() + ': ' + names) + '</title>' +
+      '<rect x="' + (x - 7) + '" y="' + (y - 7) + '" width="14" height="14" rx="2" transform="rotate(45 ' + x + ' ' + y + ')" style="fill:' + col + '"/>' +
+      (c.ev.length > 1 ? '<text x="' + (x + 11) + '" y="' + (y - 7) + '" style="fill:var(--text-dim);font-size:10px">' + c.ev.length + '</text>' : '') + '</g>';
+  });
+  // symptom lanes
+  series.forEach((sr, si) => {
+    const y0 = top + medH + si * laneH, yb = y0 + laneH - 12, yt = y0 + 12;
+    const Y = v => yb - v / 10 * (yb - yt);
+    const last = sr.entries.at(-1), rated = sr.entries.filter(e => e.severity != null);
+    g += '<line x1="0" x2="' + W + '" y1="' + (y0 + laneH) + '" y2="' + (y0 + laneH) + '" style="stroke:var(--border)"/>';
+    g += '<line x1="' + L + '" x2="' + Rr + '" y1="' + yb + '" y2="' + yb + '" style="stroke:var(--border);opacity:.6"/>';
+    g += '<text x="10" y="' + (y0 + 26) + '" style="fill:var(--text);font-size:' + (fs + 1) + 'px;font-weight:700">' + esc(cut(sr.label, narrow ? 11 : 18)) + '</text>';
+    if (rated.length) {
+      const lv = rated.at(-1).severity;
+      g += '<text x="10" y="' + (y0 + 44) + '" style="fill:' + sevColor(lv) + ';font-size:' + fs + 'px;font-weight:700">now ' + lv + '/10</text>';
+    }
+    const pts = rated.filter(e => inRange(utc(e.created_at).getTime()))
+      .map(e => [X(utc(e.created_at).getTime()), Y(e.severity)]);
+    if (pts.length > 1) {
+      g += '<polyline points="' + pts.map(p => p.join(',')).join(' ') + '" style="fill:none;stroke:var(--text-dim);stroke-width:1.5;opacity:.7"/>';
+    }
+    sr.entries.forEach(e => {
+      const t = utc(e.created_at).getTime(); if (!inRange(t)) return;
+      const i = tlItems.push({ kind: 'sym', e }) - 1, x = X(t);
+      const tip = esc(utc(e.created_at).toLocaleDateString() + ': ' + symLabel(e) + (e.severity != null ? ' ' + e.severity + '/10' : ''));
+      g += e.severity != null
+        ? '<circle data-tl="' + i + '" cx="' + x + '" cy="' + Y(e.severity) + '" r="6" style="fill:' + sevColor(e.severity) + ';stroke:var(--surface);stroke-width:2"><title>' + tip + '</title></circle>'
+        : '<circle data-tl="' + i + '" cx="' + x + '" cy="' + ((yb + yt) / 2) + '" r="5" style="fill:var(--surface);stroke:var(--text-dim);stroke-width:1.5"><title>' + tip + ' (no rating)</title></circle>';
     });
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || res.statusText);
-    $('panelNote').value = '';
-    st.textContent = 'Saved to your record. It will be in the PDF for your doctor.';
-    loadSymptoms();
-  } catch (e) {
-    st.textContent = 'Could not save: ' + e.message;
-  } finally { btn.disabled = false; }
+  });
+  if (!clusters.length) {
+    g += '<text x="' + L + '" y="' + (top + 27) + '" style="fill:var(--text-dim);font-size:' + (fs - 1) + 'px">No medicine changes in this period</text>';
+  }
+  if (!series.length) {
+    g += '<text x="' + L + '" y="' + (top + medH + laneH / 2) + '" style="fill:var(--text-dim);font-size:' + fs + 'px">No symptoms logged in this period.</text>';
+  }
+  // time axis
+  const span = to - from, ticks = [];
+  const d = new Date(from); d.setHours(0, 0, 0, 0);
+  if (span <= 45 * DAY) { d.setDate(d.getDate() + ((8 - d.getDay()) % 7)); for (; d.getTime() <= to; d.setDate(d.getDate() + 7)) ticks.push(new Date(d)); }
+  else { d.setDate(1); d.setMonth(d.getMonth() + 1); const step = span > 500 * DAY ? 3 : 1; for (; d.getTime() <= to; d.setMonth(d.getMonth() + step)) ticks.push(new Date(d)); }
+  const yAx = H - axisH + 18;
+  const fmt = span <= 45 * DAY ? { month: 'short', day: 'numeric' } : span > 400 * DAY ? { month: 'short', year: '2-digit' } : { month: 'short' };
+  let lastX = -99;
+  ticks.forEach(t => {
+    const x = X(t.getTime()); if (x < L + 8 || x - lastX < (narrow ? 34 : 44)) return; lastX = x;
+    g += '<text x="' + x + '" y="' + yAx + '" text-anchor="middle" style="fill:var(--text-dim);font-size:' + (fs - 1) + 'px">' + t.toLocaleDateString(undefined, fmt) + '</text>';
+  });
+  box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Symptom severity over time next to medicine changes">' + g + '</svg>';
+}
+$('tlChart').addEventListener('click', (e) => {
+  const el = e.target.closest('[data-tl]'); if (!el) return;
+  const it = tlItems.at(Number(el.dataset.tl)); if (!it) return;
+  const word = { created: 'Added', stopped: 'Stopped', reactivated: 'Restarted', updated: 'Changed' };
+  let h;
+  if (it.kind === 'med') {
+    h = '<b>' + esc(new Date(it.c.t).toLocaleDateString()) + ' — medicine changes</b><ul>' + it.c.ev.map(ev =>
+      '<li>' + word[ev.action] + ': ' + esc(ev.item_snapshot.canonical_name || ev.item_snapshot.name) +
+      (ev.action === 'updated' && ev.detail ? ' <span class="pf-dim">(' + esc(ev.detail) + ')</span>' : '') + '</li>').join('') + '</ul>';
+  } else {
+    const x = it.e;
+    h = '<b>' + esc(symDate(x.created_at)) + ' — ' + esc(symLabel(x)) + '</b>' +
+      (x.severity != null ? '<span class="sev-chip" style="background:' + sevColor(x.severity) + '">' + x.severity + '/10</span>' : '') +
+      (x.onset ? '<div class="pf-dim">Started ' + esc(x.onset) + '</div>' : '') +
+      (x.text && x.name ? '<div>' + esc(x.text) + '</div>' : '') +
+      (x.panel_headline ? '<div class="pf-dim">Panel: ' + esc(x.panel_headline) + '</div>' : '');
+  }
+  $('tlDetail').innerHTML = h; $('tlDetail').hidden = false;
+});
+let tlResize;
+window.addEventListener('resize', () => { clearTimeout(tlResize); tlResize = setTimeout(renderTimeline, 150); });
+
+// --- family profiles (header switcher) ---
+let peopleList = [], activePerson = 'main';
+async function loadPeople() {
+  try {
+    const res = await fetch('/api/people'); if (!res.ok) return;
+    const d = await res.json(); peopleList = d.people; activePerson = d.active;
+  } catch { return; }
+  const me = peopleList.find(p => p.id === activePerson) || peopleList[0];
+  if (!me) return;
+  $('personWrap').hidden = false;
+  $('personName').textContent = me.name;
+  $('personAvatar').textContent = me.name.trim().charAt(0).toUpperCase() || '?';
+  $('personAvatar').style.background = personColor(me.id);
+  document.title = (peopleList.length > 1 ? me.name + ' — ' : '') + 'Medical Concierge';
+  $('personMenu').innerHTML =
+    '<div class="pm-note">Whose record</div>' +
+    peopleList.map(p => '<button data-person="' + esc(p.id) + '"' + (p.id === activePerson ? ' aria-current="true"' : '') + '>' +
+      '<span class="avatar" style="background:' + personColor(p.id) + '">' + esc(p.name.trim().charAt(0).toUpperCase()) + '</span>' +
+      esc(p.name) + (p.id === activePerson ? ' ✓' : '') + '</button>').join('') +
+    '<hr><button data-person-add>+ Add a person</button>' +
+    '<button data-person-rename>Rename ' + esc(me.name) + '</button>' +
+    '<div class="pm-note">Each person has their own list, symptoms, allergies and emergency card.</div>';
+  if (peopleList.length > 1) renderSummary();
+}
+function personColor(id) {
+  let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) % 360;
+  return id === 'main' ? 'var(--accent)' : 'hsl(' + h + ' 55% 45%)';
+}
+function setPersonMenu(open) {
+  $('personMenu').hidden = !open;
+  $('personBtn').setAttribute('aria-expanded', String(open));
+}
+$('personBtn').addEventListener('click', (e) => { e.stopPropagation(); setPersonMenu($('personMenu').hidden); });
+document.addEventListener('click', (e) => { if (!e.target.closest('#personWrap')) setPersonMenu(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setPersonMenu(false); });
+$('personMenu').addEventListener('click', async (e) => {
+  const pick = e.target.closest('[data-person]');
+  if (pick) {
+    if (pick.dataset.person === activePerson) { setPersonMenu(false); return; }
+    await fetch('/api/people/' + encodeURIComponent(pick.dataset.person) + '/select', { method: 'POST' });
+    location.reload(); return;
+  }
+  if (e.target.closest('[data-person-add]')) {
+    const name = (prompt('Name for the new person (for example "Mom" or "Sam"):') || '').trim();
+    if (!name) return;
+    const res = await fetch('/api/people', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.slice(0, 60) }) });
+    if (res.ok) { location.hash = '#meds'; location.reload(); }
+    return;
+  }
+  if (e.target.closest('[data-person-rename]')) {
+    const me = peopleList.find(p => p.id === activePerson);
+    const name = (prompt('New name:', me ? me.name : '') || '').trim();
+    if (!name) return;
+    await fetch('/api/people/' + encodeURIComponent(activePerson), { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: name.slice(0, 60) }) });
+    loadPeople(); setPersonMenu(false);
+  }
 });
 
 function renderPanel(r) {
@@ -1948,6 +2356,9 @@ loadObservations();
 loadSymptoms();
 loadProfile();
 loadBackupNote();
+loadPeople();
+loadTimeline();
+renderSevPicker();
 loadLabs();
 loadChat();
 
@@ -2291,7 +2702,9 @@ function renderSummary() {
   const hero = $('summaryCard');
   hero.classList.remove('calm', 'attn', 'clear');
   hero.classList.add(tone);
-  $('heroEyebrow').innerHTML = eyebrow;
+  const who = (typeof peopleList !== 'undefined' && peopleList.length > 1)
+    ? (peopleList.find(p => p.id === activePerson) || {}).name : '';
+  $('heroEyebrow').innerHTML = (who ? esc(who) + ' &middot; ' : '') + eyebrow;
   $('summaryLine').innerHTML = title;
   $('summarySub').innerHTML = sub;
   $('heroActions').innerHTML = actions;
@@ -2319,7 +2732,7 @@ document.addEventListener('click', (e) => {
   if (!go) return;
   e.preventDefault();
   const target = go.dataset.go;
-  if (['today', 'meds', 'ask', 'docs'].includes(target)) { showTab(target); return; }
+  if (TABS.includes(target)) { showTab(target); return; }
   const el = $(target);
   const pane = el && el.closest('.tab-pane');
   showTab(pane ? pane.dataset.pane : 'today');
@@ -2338,7 +2751,7 @@ document.addEventListener('click', (e) => {
 });
 
 // --- tabs ---
-const TABS = ['today', 'meds', 'ask', 'docs'];
+const TABS = ['today', 'meds', 'timeline', 'ask', 'docs'];
 function showTab(name, { keepScroll = false } = {}) {
   if (!TABS.includes(name)) name = 'today';
   document.querySelectorAll('.tab-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
@@ -2346,6 +2759,7 @@ function showTab(name, { keepScroll = false } = {}) {
     b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   if (!keepScroll) window.scrollTo(0, 0);
+  if (name === 'timeline' && typeof renderTimeline === 'function') setTimeout(renderTimeline, 0);
 }
 document.querySelectorAll('#tabs [data-tab]').forEach(b =>
   b.addEventListener('click', () => showTab(b.dataset.tab)));
@@ -2364,6 +2778,7 @@ async function loadMedList() {
   mlItems = data.items;
   mlBaselines = data.baselines;
   renderMedList();
+  loadTimeline();  // medicine changes are drawn on the timeline
 }
 
 function renderMedList() {
@@ -2537,10 +2952,10 @@ $('showStopped').addEventListener('change', renderMedList);
 // --- start over (archive PDF, then clear all) ---
 $('resetBtn').addEventListener('click', async () => {
   if (!confirm(
-    'Start over?\n\n' +
-    'A PDF archive of EVERYTHING (your medication list, history, baselines, ' +
-    'warnings, and all records) will be downloaded first.\n\n' +
-    'Then ALL data in this app is permanently erased. This cannot be undone.'
+    'Start over for ' + (((peopleList.find(p => p.id === activePerson) || {}).name) || 'this person') + '?\n\n' +
+    'A PDF archive of EVERYTHING in this person\'s record (medication list, history, baselines, ' +
+    'symptoms, warnings, and all documents read) will be downloaded first.\n\n' +
+    'Then this person\'s record is permanently erased. Other people in the household are not affected. This cannot be undone.'
   )) return;
   if (!confirm('Are you absolutely sure? The archive PDF is your only copy after this.')) return;
 

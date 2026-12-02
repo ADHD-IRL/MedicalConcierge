@@ -5,7 +5,8 @@
 
   - Makes sure the Tailscale app is running (the phone link needs it).
   - Starts the server on 127.0.0.1:8000 and restarts it if it stops.
-  - Logs to %LOCALAPPDATA%\MedicalConcierge\app.log (outside OneDrive).
+  - Logs to %LOCALAPPDATA%\MedicalConcierge\ (outside OneDrive): app.log for
+    starts and stops, server.log for the server's own output.
 #>
 $ErrorActionPreference = 'Continue'
 $repo    = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -46,10 +47,14 @@ while ($true) {
     }
     Write-Log "Starting the app on http://127.0.0.1:$port"
     $started = Get-Date
-    Push-Location $backend
-    & $python -m uvicorn app.main:app --host 127.0.0.1 --port $port *>> $log
-    $code = $LASTEXITCODE
-    Pop-Location
+    # The server's own output goes to server.log (the previous run is kept as
+    # server.prev.log); this script's notes go to app.log.
+    $serverLog = Join-Path $logDir 'server.log'
+    if (Test-Path $serverLog) { Move-Item -Force $serverLog (Join-Path $logDir 'server.prev.log') }
+    $proc = Start-Process -FilePath $python -ArgumentList '-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', $port `
+        -WorkingDirectory $backend -WindowStyle Hidden -PassThru -Wait `
+        -RedirectStandardError $serverLog -RedirectStandardOutput (Join-Path $logDir 'server.out.log')
+    $code = $proc.ExitCode
     Write-Log "The app stopped (exit code $code)."
 
     # Back off if it keeps failing straight away, so a broken setup doesn't spin.

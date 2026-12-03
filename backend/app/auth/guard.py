@@ -47,7 +47,7 @@ API_PREFIXES = ("/api/v1", "/api")
 # Reachable before signing in. Changes here still get the same-origin check.
 PUBLIC_API = frozenset({"/health", "/auth/status", "/auth/setup", "/auth/login"})
 # Pages that need a sign-in (they redirect rather than return JSON).
-SIGNED_IN_PAGES = frozenset({"/", "/index.html"})
+SIGNED_IN_PAGES = frozenset({"/", "/index.html", "/clinician.html"})
 # FastAPI's generated API docs: not health data, but no reason to hand the
 # map of the API to anyone on the network either.
 SIGNED_IN_DOCS = frozenset({"/docs", "/docs/oauth2-redirect", "/redoc", "/openapi.json"})

@@ -83,7 +83,8 @@ def test_reset_returns_archive_then_wipes(client):
     assert "Full Archive" in text
 
     # everything is gone
-    assert client.get("/api/list").json() == {"items": [], "baselines": []}
+    listed = client.get("/api/list").json()
+    assert listed["items"] == [] and listed["baselines"] == []
     assert client.get("/api/records").json()["records"] == []
     assert client.get("/api/findings").json()["findings"] == []
     assert client.get("/api/list/history").json()["events"] == []

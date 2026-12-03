@@ -347,7 +347,7 @@
     background: var(--surface); color: var(--text); font-size: .84rem; width: 100%;
   }
   .ml-edit .full { grid-column: 1 / -1; }
-  .ml-add { display: grid; grid-template-columns: 110px 1fr 110px 130px auto; gap: .5rem; margin-top: .8rem; }
+  .ml-add { display: grid; grid-template-columns: 110px 1fr 110px 130px 150px auto; gap: .5rem; margin-top: .8rem; }
   @media (max-width: 700px) { .ml-add { grid-template-columns: 1fr 1fr; } }
   .ml-history {
     margin-top: .55rem; border-top: 1px dashed var(--border); padding-top: .5rem;
@@ -910,6 +910,32 @@
   .pf-check input { width: auto; }
   .pf-actions { display: flex; gap: .5rem; margin-top: 1rem; flex-wrap: wrap; }
 
+  /* --- since last visit / monthly check-in --- */
+  .since-card, .care-check { margin-bottom: 1.1rem; }
+  .since-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .1rem 0 .4rem; }
+  .since-chip { font-size: .76rem; font-weight: 650; border-radius: 999px; padding: .2rem .6rem;
+    background: var(--surface-2); color: var(--text-dim); }
+  .since-chip.urgent { background: var(--bad-soft); color: var(--bad); }
+  .since-chip.week { background: var(--warn-soft); color: var(--warn); }
+  .since-chip.visit { background: var(--accent-soft); color: var(--accent); }
+  .since-sec h3 { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em;
+    color: var(--text-dim); margin: .8rem 0 .2rem; font-weight: 700; }
+  .since-row { font-size: .88rem; padding: .35rem 0; border-top: 1px solid var(--border); }
+  .since-row:first-of-type { border-top: none; }
+  .since-row.acute { color: var(--bad); font-weight: 600; }
+  .sr-dim { color: var(--text-dim); font-size: .8rem; font-weight: 400; }
+  .since-none { color: var(--text-dim); font-size: .86rem; margin: .4rem 0 0; }
+  .since-actions, .cc-answer { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .9rem; }
+  .cc-kinds { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+  .cc-kinds .chip { display: inline-flex; align-items: center; gap: .35rem; }
+  .cc-kinds .chip input { width: auto; margin: 0; }
+  .cc-kinds .chip:has(input:checked) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .cc-done { font-size: .88rem; margin-top: .6rem; }
+  .cc-done .since-actions { margin-top: .5rem; }
+  .pf-form[hidden], .cc-answer[hidden], .since-card[hidden], .care-check[hidden] { display: none; }
+  .since-card .status:empty { display: none; }
+  .since-row .sev-dot { display: inline-block; margin: 0 .3rem 0 0; vertical-align: 1px; width: 8px; height: 8px; }
+
   /* --- today layout --- */
   .today-grid { display: grid; gap: 1.1rem; align-items: start; }
   @media (min-width: 1024px) {
@@ -1189,6 +1215,69 @@
     <button class="btn tiny" data-go="profileCard">Add them</button>
   </div>
 
+  <section class="card care-check" id="careCheckCard" hidden>
+    <div class="card-head">
+      <span class="card-ico know" aria-hidden="true">&#128203;</span>
+      <div><h2 id="ccTitle">Monthly check-in</h2>
+      <p class="card-lede" id="ccQuestion">Since your last visit, have you seen any other doctor, been to
+        urgent care or the ER, or stayed in hospital?</p></div>
+    </div>
+    <div class="cc-answer" id="ccAnswer">
+      <button class="btn mini" id="ccNo">No, nobody else</button>
+      <button class="btn ghost" id="ccYes">Yes</button>
+    </div>
+    <form class="pf-form" id="ccForm" hidden autocomplete="off">
+      <div class="cc-kinds" role="group" aria-label="What kind of care">
+        <label class="chip"><input type="checkbox" value="other_doctor" /> Other doctor</label>
+        <label class="chip"><input type="checkbox" value="urgent_care" /> Urgent care</label>
+        <label class="chip"><input type="checkbox" value="er" /> ER</label>
+        <label class="chip"><input type="checkbox" value="hospital" /> Hospital stay</label>
+      </div>
+      <div class="pf-two">
+        <div><label class="pf-l" for="ccWhen">When</label><input type="date" id="ccWhen" /></div>
+        <div><label class="pf-l" for="ccWhere">Who or where <span class="pf-dim">(optional)</span></label>
+          <input id="ccWhere" maxlength="160" placeholder="e.g. City Hospital, Dr. Lee" /></div>
+      </div>
+      <label class="pf-l" for="ccNote">What happened <span class="pf-dim">(optional)</span></label>
+      <input id="ccNote" maxlength="600" placeholder="e.g. a fall; given an antibiotic" />
+      <div class="pf-actions">
+        <button class="btn mini" type="submit">Save</button>
+        <button class="btn ghost" type="button" id="ccCancel">Cancel</button>
+      </div>
+    </form>
+    <div class="cc-done" id="ccDone" hidden></div>
+  </section>
+
+  <section class="card since-card" id="sinceCard" hidden>
+    <div class="card-head">
+      <span class="card-ico know" aria-hidden="true">&#128197;</span>
+      <div><h2 id="sinceTitle">Since your last visit</h2>
+      <p class="card-lede" id="sinceSub"></p></div>
+    </div>
+    <div class="since-chips" id="sinceChips"></div>
+    <div id="sinceBody"></div>
+    <div class="since-actions">
+      <button class="btn mini" id="visitBtn">I saw my doctor</button>
+      <button class="btn ghost" id="otherCareBtn">Report care from someone else</button>
+    </div>
+    <form class="pf-form" id="visitForm" hidden autocomplete="off">
+      <p class="card-lede" style="margin:.8rem 0 0">This marks your list as your doctor has now seen it.
+        From then on, this card shows only what changes &mdash; ready for the next visit.</p>
+      <div class="pf-two">
+        <div><label class="pf-l" for="visitDate">Date of the visit</label><input type="date" id="visitDate" /></div>
+        <div><label class="pf-l" for="visitWho">Doctor</label>
+          <input id="visitWho" maxlength="160" placeholder="e.g. Dr. Smith" /></div>
+      </div>
+      <label class="pf-l" for="visitNote">Notes <span class="pf-dim">(optional)</span></label>
+      <input id="visitNote" maxlength="600" placeholder="e.g. lowered the metformin dose" />
+      <div class="pf-actions">
+        <button class="btn mini" type="submit">Save the visit</button>
+        <button class="btn ghost" type="button" id="visitCancel">Cancel</button>
+      </div>
+    </form>
+    <div class="status" id="sinceStatus"></div>
+  </section>
+
   <div class="today-grid" id="todayGrid">
 
   <section class="card" id="mismatchCard" hidden>
@@ -1272,6 +1361,7 @@
       <input id="addName" placeholder="Name (e.g. Metformin)" />
       <input id="addDose" placeholder="Dose (e.g. 500 mg)" />
       <input id="addFreq" placeholder="How often" />
+      <input id="addBy" placeholder="Prescribed by (optional)" maxlength="160" />
       <button class="btn mini" id="addBtn">Add</button>
     </div>
     <div class="status" id="mlStatus"></div>
@@ -2750,6 +2840,182 @@ document.addEventListener('click', (e) => {
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
 });
 
+// --- since the last visit, and the monthly check-in ---
+let sinceData = null;
+async function loadSince() {
+  try {
+    const r = await fetch('/api/since-visit');
+    if (!r.ok) return;
+    sinceData = await r.json();
+    renderSince();
+  } catch {}
+}
+
+function localISO(d) {
+  d = d || new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function fmtDay(iso) {
+  if (!iso) return '';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T12:00') : new Date(iso);
+  if (isNaN(d)) return esc(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric',
+    year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+}
+function daysSince(iso) {
+  const n = Math.round((new Date(localISO() + 'T12:00') - new Date(iso + 'T12:00')) / 864e5);
+  return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago';
+}
+
+function renderSince() {
+  const s = sinceData;
+  if (!s) return;
+  const hasData = mlItems.length || records.length || s.outside_care.length || s.symptoms.length;
+  $('sinceCard').hidden = !hasData;
+  const v = s.visit;
+  $('sinceTitle').textContent = v ? 'Since your last visit' : 'The last 30 days';
+  $('sinceSub').innerHTML = v
+    ? 'With ' + esc(v.clinician || 'your doctor') + ' on ' + fmtDay(v.date) + ' &middot; ' + daysSince(v.date) +
+      (v.note ? ' &middot; &ldquo;' + esc(v.note) + '&rdquo;' : '')
+    : 'After your next appointment, tap <strong>I saw my doctor</strong>. This card then shows what changed after it &mdash; the things to mention next time.';
+  $('sinceChips').innerHTML = s.chips.map(c =>
+    '<span class="since-chip ' + c.level + '">' + esc(c.text) + '</span>').join('');
+
+  const sec = (title, rows) => rows.length
+    ? '<div class="since-sec"><h3>' + title + '</h3>' + rows.join('') + '</div>' : '';
+  const care = s.outside_care.map(c => {
+    const acute = c.kinds.includes('er') || c.kinds.includes('hospital');
+    return '<div class="since-row' + (acute ? ' acute' : '') + '">' + esc(c.label) +
+      ' <span class="sr-dim">' + (c.when ? fmtDay(c.when) : 'reported ' + fmtDay(c.recorded)) + '</span>' +
+      (c.note ? '<div class="sr-dim">' + esc(c.note) + '</div>' : '') + '</div>';
+  });
+  const verb = { added: 'Added', stopped: 'Stopped', changed: 'Changed' };
+  const meds = s.meds.map(m =>
+    '<div class="since-row">' + verb[m.change] + ': <strong>' + esc(m.name) + '</strong>' +
+    (m.outside ? ' <span class="ml-tag flag">outside your practice</span>' : '') +
+    (m.who ? ' <span class="sr-dim">&middot; ' + esc(m.who) + '</span>' : '') +
+    (m.detail ? '<div class="sr-dim">' + esc(m.detail.replace(/->/g, '→')) + '</div>' : '') + '</div>');
+  const finds = s.new_findings.map(f =>
+    '<div class="since-row"><span class="sev-dot ' + f.severity + '"></span> ' + esc(f.title) +
+    ' <span class="sr-dim">' + esc(f.involved.join(' + ')) + '</span>' +
+    (f.involves_outside ? ' <span class="ml-tag flag">involves an outside medicine</span>' : '') + '</div>');
+  const syms = s.symptoms.map(x => {
+    const trend = x.from != null && x.to != null && x.from !== x.to
+      ? x.from + ' &rarr; ' + x.to + '/10' : (x.to != null ? x.to + '/10' : '');
+    return '<div class="since-row">' + esc(x.name) + (x.new ? ' <span class="sr-dim">(new)</span>' : '') +
+      ' <span class="sr-dim">' + trend + ' &middot; ' + x.reports + (x.reports === 1 ? ' report' : ' reports') + '</span></div>';
+  });
+  const body = sec('Care from someone else', care) + sec('Medicine changes', meds) +
+    sec('New to ask about', finds) + sec('Symptoms', syms);
+  $('sinceBody').innerHTML = body || '<p class="since-none">Nothing new ' + (v ? 'since then' : 'in the last 30 days') + '.</p>';
+
+  // Monthly check-in: shown when due, unless the person is mid-answer.
+  const ck = s.checkin;
+  if (ck.due && $('ccForm').hidden && $('ccDone').hidden) {
+    openCheckin(false);
+  } else if (!ck.due && $('ccForm').hidden && $('ccDone').hidden) {
+    $('careCheckCard').hidden = true;
+  }
+}
+
+function openCheckin(reportNow) {
+  const ck = (sinceData && sinceData.checkin) || {};
+  $('ccTitle').textContent = reportNow ? 'Care from someone else' : 'Monthly check-in';
+  $('ccQuestion').innerHTML = reportNow
+    ? 'Another doctor, urgent care, the ER or a hospital stay. Your doctor sees it with your list, and any new medicine is checked against everything else.'
+    : 'Since ' + (ck.ask_since ? fmtDay(ck.ask_since) : 'last month') +
+      ', have you seen any other doctor, been to urgent care or the ER, or stayed in hospital?';
+  $('ccAnswer').hidden = !!reportNow;
+  $('ccForm').hidden = !reportNow;
+  $('ccDone').hidden = true;
+  $('careCheckCard').hidden = false;
+  if (reportNow) {
+    $('ccForm').reset();
+    $('careCheckCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+}
+
+async function postCheckin(body) {
+  const r = await fetch('/api/checkins', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body) });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+}
+
+$('ccNo').addEventListener('click', async () => {
+  $('ccNo').disabled = true;
+  try {
+    await postCheckin({ saw_someone: false });
+    $('ccAnswer').hidden = true;
+    $('ccDone').hidden = false;
+    $('ccDone').innerHTML = '&#9989; Thanks &mdash; recorded. Your doctor will see that nothing else happened.';
+    setTimeout(() => { $('careCheckCard').hidden = true; $('ccDone').hidden = true; }, 4000);
+    loadSince();
+  } catch (e) { $('ccDone').hidden = false; $('ccDone').textContent = 'Could not save: ' + e.message; }
+  finally { $('ccNo').disabled = false; }
+});
+$('ccYes').addEventListener('click', () => {
+  $('ccAnswer').hidden = true; $('ccForm').hidden = false; $('ccForm').reset();
+});
+$('ccCancel').addEventListener('click', () => {
+  $('ccForm').hidden = true; $('ccDone').hidden = true;
+  const due = sinceData && sinceData.checkin.due;
+  $('ccAnswer').hidden = !due;
+  $('careCheckCard').hidden = !due;
+});
+$('ccForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const kinds = [...$('ccForm').querySelectorAll('.cc-kinds input:checked')].map(x => x.value);
+  const where = $('ccWhere').value.trim();
+  if (!kinds.length && !where) {
+    $('ccDone').hidden = false; $('ccDone').textContent = 'Pick what kind of care, or say who you saw.';
+    return;
+  }
+  try {
+    await postCheckin({ saw_someone: true, kinds, when: $('ccWhen').value || null, where: where || null,
+      note: $('ccNote').value.trim() || null });
+    $('ccForm').hidden = true;
+    $('ccDone').hidden = false;
+    $('ccDone').innerHTML = '&#9989; Saved for your doctor. If they gave you papers or a new medicine, add it ' +
+      'so it is checked against everything else you take.' +
+      '<div class="since-actions"><button class="btn mini" data-go="docs">Add their papers</button>' +
+      '<button class="btn ghost" data-go="addName">Add a medicine</button>' +
+      '<button class="btn ghost" id="ccClose">Done</button></div>';
+    loadSince();
+  } catch (err) { $('ccDone').hidden = false; $('ccDone').textContent = 'Could not save: ' + err.message; }
+});
+$('ccDone').addEventListener('click', (e) => {
+  if (e.target.closest('#ccClose, [data-go]')) {
+    setTimeout(() => { $('careCheckCard').hidden = true; $('ccDone').hidden = true; }, 0);
+  }
+});
+$('otherCareBtn').addEventListener('click', () => openCheckin(true));
+
+$('visitBtn').addEventListener('click', () => {
+  const f = $('visitForm');
+  f.hidden = !f.hidden;
+  if (!f.hidden) {
+    $('visitDate').value = localISO();
+    $('visitDate').max = localISO();
+    $('visitWho').value = (sinceData && sinceData.visit && sinceData.visit.clinician) ||
+      (typeof profile !== 'undefined' && profile && profile.primary_clinician) || '';
+    $('visitNote').value = '';
+  }
+});
+$('visitCancel').addEventListener('click', () => { $('visitForm').hidden = true; });
+$('visitForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('sinceStatus').textContent = '';
+  try {
+    const r = await fetch('/api/visits', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ date: $('visitDate').value || null, clinician: $('visitWho').value.trim() || null,
+        note: $('visitNote').value.trim() || null }) });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+    $('visitForm').hidden = true;
+    $('sinceStatus').textContent = 'Visit saved. From now on this card shows what changes after it.';
+    await loadMedList();  // the visit adds a baseline, and reloads this card
+  } catch (err) { $('sinceStatus').textContent = 'Could not save: ' + err.message; }
+});
+
 // --- tabs ---
 const TABS = ['today', 'meds', 'timeline', 'ask', 'docs'];
 function showTab(name, { keepScroll = false } = {}) {
@@ -2769,6 +3035,7 @@ showTab(location.hash.slice(1), { keepScroll: true });
 // --- medication list ---
 let mlItems = [];
 let mlBaselines = [];
+let mlWho = {}, mlOutside = {};
 let editingId = null;
 let historyOpenId = null;
 
@@ -2777,8 +3044,11 @@ async function loadMedList() {
   const data = await res.json();
   mlItems = data.items;
   mlBaselines = data.baselines;
+  mlWho = data.prescribers || {};
+  mlOutside = data.outside || {};
   renderMedList();
   loadTimeline();  // medicine changes are drawn on the timeline
+  loadSince();
 }
 
 function renderMedList() {
@@ -2806,13 +3076,15 @@ function renderMedList() {
     const tags =
       (i.kind === 'supplement' ? '<span class="ml-tag">supplement</span>' : '') +
       (i.status !== 'active' ? '<span class="ml-tag">stopped</span>' : '') +
-      (flagged.has(i.id) ? '<span class="ml-tag flag">a document says stopped</span>' : '');
+      (flagged.has(i.id) ? '<span class="ml-tag flag">a document says stopped</span>' : '') +
+      (i.status === 'active' && mlOutside[i.id] ? '<span class="ml-tag flag" title="' + esc(mlOutside[i.id]) + '">outside your practice</span>' : '');
     const open = openRowId === i.id || editingId === i.id;
 
     let html = '<div class="ml-item ' + i.status + (open ? ' open' : '') + '">' +
       '<button class="ml-row" aria-expanded="' + open + '" onclick="toggleRow(\'' + i.id + '\')">' +
         '<span class="ml-row-main"><span class="ml-name">' + esc(name) + '</span>' + tags +
         (meta ? '<div class="ml-meta">' + meta + '</div>' : '') +
+        (mlWho[i.id] ? '<div class="ml-meta">Prescribed by ' + esc(mlWho[i.id]) + '</div>' : '') +
         (i.notes ? '<div class="ml-meta">' + esc(i.notes) + '</div>' : '') +
         '</span><span class="chev" aria-hidden="true">&#8250;</span></button>';
 
@@ -2820,6 +3092,7 @@ function renderMedList() {
       html += '<div class="ml-edit">' +
         '<input id="ed-dosage" placeholder="Dose" value="' + esc(i.dosage || '') + '" />' +
         '<input id="ed-frequency" placeholder="How often" value="' + esc(i.frequency || '') + '" />' +
+        '<input id="ed-prescriber" class="full" placeholder="Prescribed by (e.g. Dr. Chen)" value="' + esc(i.prescriber || mlWho[i.id] || '') + '" />' +
         '<input id="ed-notes" class="full" placeholder="Notes (e.g. \'per Dr. Chen 7/3\')" value="' + esc(i.notes || '') + '" />' +
         '<button class="btn mini" onclick="saveEdit(\'' + i.id + '\')">Save</button>' +
         '<button class="btn tiny" onclick="cancelEdit()">Cancel</button>' +
@@ -2861,6 +3134,11 @@ window.saveEdit = async (id) => {
     frequency: document.getElementById('ed-frequency').value || null,
     notes: document.getElementById('ed-notes').value || null,
   };
+  const who = document.getElementById('ed-prescriber').value.trim();
+  const item = mlItems.find(x => x.id === id) || {};
+  // Only send it when it changed, so a prescriber read off a document isn't
+  // copied onto the item just by saving an edit.
+  if (who !== (item.prescriber || mlWho[id] || '')) body.prescriber = who;
   await fetch('/api/list/items/' + id, {
     method: 'PATCH', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body),
   });
@@ -2903,10 +3181,11 @@ $('addBtn').addEventListener('click', async () => {
       body: JSON.stringify({
         kind: $('addKind').value, name,
         dosage: $('addDose').value || null, frequency: $('addFreq').value || null,
+        prescriber: $('addBy').value.trim() || null,
       }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
-    $('addName').value = ''; $('addDose').value = ''; $('addFreq').value = '';
+    $('addName').value = ''; $('addDose').value = ''; $('addFreq').value = ''; $('addBy').value = '';
     $('mlStatus').textContent = 'Added.';
     await loadMedList(); loadFindings();
   } catch (e) {

@@ -335,6 +335,12 @@ def _no_framing(send: Send) -> Send:
                 headers.append((b"x-frame-options", b"DENY"))
             if b"content-security-policy" not in names:
                 headers.append((b"content-security-policy", b"frame-ancestors 'none'"))
+            # Pages are re-checked on every load (a cheap 304 when unchanged),
+            # so an update reaches a phone at once instead of whenever its
+            # cache decides the old copy is stale.
+            ctype = next((v for k, v in headers if k.lower() == b"content-type"), b"")
+            if ctype.startswith(b"text/html") and b"cache-control" not in names:
+                headers.append((b"cache-control", b"no-cache"))
             message = {**message, "headers": headers}
         await send(message)
 

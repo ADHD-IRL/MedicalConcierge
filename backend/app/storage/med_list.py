@@ -20,6 +20,8 @@ from pathlib import Path
 from app.schemas import (
     Baseline,
     BaselineDiff,
+    CareCheckin,
+    Visit,
     ChangedItem,
     FieldChange,
     ItemStatus,
@@ -72,6 +74,16 @@ CREATE TABLE IF NOT EXISTS symptoms (
     created_at TEXT NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS visits (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS care_checkins (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS panel_reviews (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
@@ -79,7 +91,7 @@ CREATE TABLE IF NOT EXISTS panel_reviews (
 );
 """
 
-EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "status")
+EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "prescriber", "status")
 _COMPARED_FIELDS = ("name", "dosage", "frequency", "status", "notes")
 
 
@@ -271,6 +283,8 @@ class MedListStore:
             conn.execute("DELETE FROM chat_messages")
             conn.execute("DELETE FROM symptoms")
             conn.execute("DELETE FROM profile")
+            conn.execute("DELETE FROM visits")
+            conn.execute("DELETE FROM care_checkins")
 
     # --- panel reviews -------------------------------------------------------
 
@@ -344,6 +358,41 @@ class MedListStore:
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM symptoms WHERE id = ?", (symptom_id,))
         return cur.rowcount > 0
+
+    # --- visits and between-visit check-ins ----------------------------------
+
+    def add_visit(self, visit: Visit) -> Visit:
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO visits (id, date, payload) VALUES (?, ?, ?)",
+                         (visit.id, visit.date, visit.model_dump_json()))
+        return visit
+
+    def list_visits(self) -> list[Visit]:
+        """Newest visit date first; same-day visits by when they were marked."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT payload FROM visits").fetchall()
+        visits = [Visit.model_validate(json.loads(r[0])) for r in rows]
+        visits.sort(key=lambda v: (v.date, v.created_at), reverse=True)
+        return visits
+
+    def delete_visit(self, visit_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM visits WHERE id = ?", (visit_id,))
+        return cur.rowcount > 0
+
+    def add_checkin(self, checkin: CareCheckin) -> CareCheckin:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO care_checkins (id, created_at, payload) VALUES (?, ?, ?)",
+                (checkin.id, checkin.created_at.isoformat(), checkin.model_dump_json()))
+        return checkin
+
+    def list_checkins(self) -> list[CareCheckin]:
+        """Newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM care_checkins ORDER BY created_at DESC").fetchall()
+        return [CareCheckin.model_validate(json.loads(r[0])) for r in rows]
 
     # --- conversation ---------------------------------------------------------
     #

@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.people import PersonContext
 from app.auth.guard import AuthGuard, announce_setup_if_needed
 from app.auth.routes import router as auth_router
+from app.clinician.routes import router as clinician_router
 
 
 @asynccontextmanager
@@ -45,6 +46,8 @@ app.include_router(router, prefix="/api")
 app.include_router(router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api")
 app.include_router(auth_router, prefix="/api/v1")
+# Clinician prototype on made-up residents (phase 3); reads no household data.
+app.include_router(clinician_router, prefix="/api")
 
 _static_dir = Path(__file__).resolve().parent.parent / "static"
 app.mount("/", StaticFiles(directory=_static_dir, html=True), name="static")

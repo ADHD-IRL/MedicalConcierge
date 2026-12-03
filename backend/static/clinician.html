@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Clinician panel (demo) - Medical Concierge</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --surface: #ffffff; --surface-2: #f0f2f5; --border: #e3e6ea;
+    --text: #1c2430; --text-dim: #5b6673; --accent: #2563eb; --accent-soft: #eaf0fe;
+    --good: #15803d; --good-soft: #e8f6ee; --warn: #a16207; --warn-soft: #fdf3d8;
+    --bad: #b91c1c; --bad-soft: #fdeaea; --stable: #8a94a3;
+    --shadow: 0 1px 3px rgba(16, 24, 40, .07), 0 1px 2px rgba(16, 24, 40, .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #10151c; --surface: #1a2230; --surface-2: #232d3d; --border: #2e3948;
+      --text: #e8edf3; --text-dim: #97a3b2; --accent: #5b8def; --accent-soft: #1e2c47;
+      --good: #4ade80; --good-soft: #14301f; --warn: #fbbf24; --warn-soft: #382b10;
+      --bad: #f87171; --bad-soft: #3b1a1a; --stable: #6b7686; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.45; }
+  button { font: inherit; }
+  [hidden] { display: none !important; }
+
+  header { background: var(--surface); border-bottom: 1px solid var(--border); padding: .7rem 1.2rem;
+    display: flex; align-items: center; gap: .7rem; position: sticky; top: 0; z-index: 20; }
+  .logo { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff;
+    background: linear-gradient(135deg, #4f46e5, #2563eb); font-weight: 800; flex-shrink: 0; }
+  header h1 { font-size: 1.05rem; margin: 0; white-space: nowrap; }
+  .who { color: var(--text-dim); font-size: .82rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .demo-pill { background: var(--warn-soft); color: var(--warn); font-size: .72rem; font-weight: 750;
+    border-radius: 999px; padding: .15rem .55rem; white-space: nowrap; }
+  .spacer { flex: 1; }
+  .hbtn { background: transparent; color: var(--accent); border: 1px solid var(--border); border-radius: 8px;
+    padding: .35rem .7rem; font-size: .8rem; cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .demo-note { background: var(--warn-soft); color: var(--warn); font-size: .8rem; padding: .45rem 1.2rem;
+    border-bottom: 1px solid var(--border); display: flex; gap: .4rem 1rem; flex-wrap: wrap; align-items: center; }
+  .linkbtn { background: none; border: none; color: inherit; text-decoration: underline; font-size: .8rem;
+    font-weight: 700; cursor: pointer; padding: 0; }
+  @media (max-width: 560px) { .who { display: none; } header { padding: .6rem .9rem; } }
+
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem 1.2rem 3rem;
+    max-width: 1500px; margin: 0 auto; }
+  @media (min-width: 1000px) {
+    .wrap { grid-template-columns: minmax(380px, 0.9fr) minmax(0, 1.1fr); align-items: start; }
+    .detail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
+  }
+
+  /* --- summary + filters --- */
+  .tally { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-bottom: .7rem; }
+  .tally button { border: 1px solid var(--border); background: var(--surface); border-radius: 10px;
+    padding: .5rem .6rem; text-align: left; cursor: pointer; color: var(--text); box-shadow: var(--shadow); }
+  .tally .n { font-size: 1.35rem; font-weight: 800; display: block; line-height: 1.1; }
+  .tally .l { font-size: .75rem; color: var(--text-dim); font-weight: 650; }
+  .tally button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .tally .urgent .n { color: var(--bad); } .tally .week .n { color: var(--warn); }
+  .tally .visit .n { color: var(--accent); } .tally .stable .n { color: var(--stable); }
+  .filters { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin-bottom: .7rem; }
+  .filters select, .filters input[type=search] { border: 1px solid var(--border); background: var(--surface);
+    color: var(--text); border-radius: 8px; padding: .35rem .55rem; font-size: .82rem; }
+  .filters input[type=search] { flex: 1; min-width: 140px; }
+  .fchip { border: 1px solid var(--border); background: var(--surface); color: var(--text-dim);
+    border-radius: 999px; padding: .25rem .65rem; font-size: .76rem; font-weight: 650; cursor: pointer; }
+  .fchip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+  .rounds { font-size: .78rem; color: var(--text-dim); margin: -.2rem 0 .6rem; }
+  .keys { font-size: .72rem; color: var(--text-dim); margin-top: .6rem; }
+  .keys kbd { border: 1px solid var(--border); border-radius: 4px; padding: 0 .3rem; background: var(--surface); }
+
+  /* --- list --- */
+  .group-h { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim);
+    font-weight: 750; margin: .9rem 0 .35rem; display: flex; justify-content: space-between; }
+  .row { display: grid; grid-template-columns: 5px minmax(0, 1fr) auto; gap: .65rem; align-items: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: .55rem .7rem .55rem 0;
+    margin-bottom: .4rem; cursor: pointer; box-shadow: var(--shadow); width: 100%; text-align: left; color: inherit; }
+  .row:focus-visible, .row.sel { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .bar { align-self: stretch; border-radius: 10px 0 0 10px; }
+  .bar.urgent { background: var(--bad); } .bar.week { background: var(--warn); }
+  .bar.visit { background: var(--accent); } .bar.stable { background: var(--border); }
+  .r-name { font-weight: 700; font-size: .93rem; }
+  .r-meta { color: var(--text-dim); font-size: .76rem; font-weight: 400; }
+  .r-why { font-size: .8rem; color: var(--text-dim); margin-top: .1rem; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .chips { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .25rem; }
+  .chip { font-size: .7rem; font-weight: 650; border-radius: 999px; padding: .1rem .5rem;
+    background: var(--surface-2); color: var(--text-dim); white-space: nowrap;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+  .chips { min-width: 0; }
+  .chip.urgent { background: var(--bad-soft); color: var(--bad); }
+  .chip.week { background: var(--warn-soft); color: var(--warn); }
+  .chip.visit { background: var(--accent-soft); color: var(--accent); }
+  .r-side { text-align: right; font-size: .72rem; color: var(--text-dim); white-space: nowrap; }
+  .r-side .ix { display: inline-block; font-weight: 800; font-size: .74rem; border-radius: 6px; padding: .05rem .4rem; margin-bottom: .15rem; }
+  .ix.major { background: var(--bad-soft); color: var(--bad); }
+  .ix.moderate { background: var(--warn-soft); color: var(--warn); }
+  .ix.info { background: var(--accent-soft); color: var(--accent); }
+  .overdue { color: var(--warn); font-weight: 700; }
+  .empty { color: var(--text-dim); font-size: .88rem; padding: 1rem; text-align: center; }
+
+  /* --- detail --- */
+  .detail { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); }
+  .d-pad { padding: 1rem 1.1rem; }
+  .d-back { display: none; }
+  @media (max-width: 999px) {
+    .detail { position: fixed; inset: 0; z-index: 30; border-radius: 0; overflow: auto; }
+    .d-back { display: inline-block; margin-bottom: .6rem; }
+    body.detail-open { overflow: hidden; }
+    body:not(.detail-open) .detail { display: none; }
+  }
+  .d-head { display: flex; gap: .7rem; align-items: flex-start; }
+  .d-head h2 { margin: 0; font-size: 1.2rem; }
+  .tier-badge { font-size: .74rem; font-weight: 800; border-radius: 999px; padding: .15rem .6rem; white-space: nowrap; }
+  .tier-badge.urgent { background: var(--bad-soft); color: var(--bad); }
+  .tier-badge.week { background: var(--warn-soft); color: var(--warn); }
+  .tier-badge.visit { background: var(--accent-soft); color: var(--accent); }
+  .tier-badge.stable { background: var(--surface-2); color: var(--text-dim); }
+  .facts { font-size: .84rem; color: var(--text-dim); margin-top: .2rem; }
+  .allergy { display: inline-block; font-size: .8rem; font-weight: 750; border-radius: 999px; padding: .1rem .55rem;
+    margin: .3rem .3rem 0 0; background: var(--bad-soft); color: var(--bad); }
+  .allergy.none { background: var(--surface-2); color: var(--text-dim); }
+  .allergy.unknown { background: var(--warn-soft); color: var(--warn); }
+  .sec { border-top: 1px solid var(--border); padding: .8rem 1.1rem; }
+  .sec h3 { margin: 0 0 .45rem; font-size: .78rem; text-transform: uppercase; letter-spacing: .05em; color: var(--text-dim); }
+  .why li { margin: .2rem 0; font-size: .88rem; }
+  .why { padding-left: 0; list-style: none; margin: 0; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: .45rem; vertical-align: 1px; }
+  .dot.urgent { background: var(--bad); } .dot.week { background: var(--warn); }
+  .dot.visit { background: var(--accent); } .dot.stable { background: var(--stable); }
+  .item { padding: .45rem 0; border-top: 1px dashed var(--border); font-size: .88rem; }
+  .item:first-of-type { border-top: none; }
+  .item.done { opacity: .55; }
+  .sub { color: var(--text-dim); font-size: .8rem; }
+  .acts { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .3rem; }
+  .act { border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); border-radius: 7px;
+    font-size: .74rem; padding: .15rem .5rem; cursor: pointer; }
+  .act[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+  .tag { font-size: .7rem; font-weight: 700; border-radius: 6px; padding: .05rem .4rem; margin-left: .3rem; white-space: nowrap; }
+  .tag.out { background: var(--warn-soft); color: var(--warn); }
+  .tag.risk { background: var(--bad-soft); color: var(--bad); }
+  .tag.new { background: var(--accent-soft); color: var(--accent); }
+  .tag.stopped { background: var(--surface-2); color: var(--text-dim); }
+  table.meds { width: 100%; border-collapse: collapse; font-size: .84rem; table-layout: fixed; }
+  table.meds td { overflow-wrap: anywhere; }
+  .detail { overflow-x: hidden; }
+  table.meds th { text-align: left; font-size: .72rem; color: var(--text-dim); font-weight: 700; padding: .2rem .3rem; }
+  table.meds td { padding: .35rem .3rem; border-top: 1px solid var(--border); vertical-align: top; }
+  table.meds tr.stopped td { color: var(--text-dim); text-decoration: line-through; }
+  .spark { display: flex; align-items: center; gap: .6rem; font-size: .85rem; margin: .25rem 0; }
+  .spark svg { flex-shrink: 0; }
+  .d-foot { position: sticky; bottom: 0; background: var(--surface); border-top: 1px solid var(--border);
+    padding: .7rem 1.1rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+  .btn { background: var(--accent); color: #fff; border: none; border-radius: 9px; padding: .55rem 1rem;
+    font-weight: 700; font-size: .88rem; cursor: pointer; }
+  .btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+  .status { font-size: .8rem; color: var(--text-dim); }
+  .placeholder { color: var(--text-dim); padding: 2.5rem 1.2rem; text-align: center; font-size: .9rem; }
+  details.expl summary { cursor: pointer; color: var(--accent); font-size: .76rem; }
+  details.expl div { font-size: .8rem; color: var(--text-dim); margin-top: .2rem; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true">&#9877;</div>
+  <h1>Clinician panel</h1>
+  <span class="demo-pill">DEMO</span>
+  <span class="who" id="who"></span>
+  <span class="spacer"></span>
+  <a class="hbtn" href="/">My record</a>
+</header>
+<div class="demo-note"><span>Demo with made-up residents. No real person's record is shown or used on this screen.</span>
+  <button class="linkbtn" id="resetBtn" title="Put every made-up resident back to the start">Reset demo</button></div>
+
+<div class="wrap">
+  <main class="list-col">
+    <div class="tally" id="tally" role="group" aria-label="Filter by tier"></div>
+    <div class="rounds" id="rounds"></div>
+    <div class="filters">
+      <select id="fComm" aria-label="Community"></select>
+      <input type="search" id="fSearch" placeholder="Search name or room" aria-label="Search" />
+      <button class="fchip" data-f="outside" aria-pressed="false">ER / other doctor</button>
+      <button class="fchip" data-f="interaction" aria-pressed="false">New interaction</button>
+      <button class="fchip" data-f="overdue" aria-pressed="false">Not reviewed 30+ days</button>
+      <button class="fchip" data-f="group" aria-pressed="true">Group by community</button>
+    </div>
+    <div id="list"></div>
+    <div class="keys"><kbd>J</kbd>/<kbd>K</kbd> move &middot; <kbd>Enter</kbd> open &middot;
+      <kbd>R</kbd> mark reviewed &middot; <kbd>/</kbd> search</div>
+  </main>
+  <aside class="detail" id="detail" aria-live="polite">
+    <div class="placeholder" id="placeholder">Pick a resident. The list is sorted so the next one to look at is on top.</div>
+    <div id="dBody" hidden></div>
+  </aside>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+// Same-origin writes carry the CSRF token the server set at sign-in.
+function csrf() { return (document.cookie.match(/(?:^|; )mc_csrf=([^;]+)/) || [])[1] || ''; }
+async function api(path, opts = {}) {
+  const init = { ...opts, headers: { ...(opts.headers || {}) } };
+  if (init.method && init.method !== 'GET') {
+    init.headers['X-CSRF-Token'] = decodeURIComponent(csrf());
+    if (init.body) init.headers['Content-Type'] = 'application/json';
+  }
+  const r = await fetch('/api/clinician/demo' + path, init);
+  if (r.status === 401) { location.href = '/signin.html'; throw new Error('signed out'); }
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+function fmtDay(iso) {
+  if (!iso) return '';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(iso + 'T12:00') : new Date(iso);
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+let panel = null, selected = null, detail = null;
+const filters = { tier: null, comm: '', q: '', outside: false, interaction: false, overdue: false, group: true };
+
+async function loadPanel() {
+  panel = await api('/panel');
+  $('who').textContent = panel.clinician + ' · ' + panel.patients.length + ' residents';
+  if (!$('fComm').options.length) {
+    $('fComm').innerHTML = '<option value="">All communities</option>' +
+      panel.communities.map(c => '<option value="' + c.id + '">' + esc(c.name) + '</option>').join('');
+  }
+  $('rounds').innerHTML = 'Next rounds: ' + panel.communities.map(c =>
+    esc(c.name.split(' ')[0] + ' ' + c.name.split(' ')[1]) + ' ' + fmtDay(c.next_rounds)).join(' &middot; ');
+  renderTally(); renderList();
+}
+
+function visible() {
+  return panel.patients.filter(p =>
+    (!filters.tier || p.tier === filters.tier) &&
+    (!filters.comm || p.community === filters.comm) &&
+    (!filters.outside || p.outside_care) &&
+    (!filters.interaction || p.new_interactions > 0) &&
+    (!filters.overdue || p.never_reviewed || p.days_since_review >= 30) &&
+    (!filters.q || (p.name + ' ' + p.room).toLowerCase().includes(filters.q)));
+}
+
+function renderTally() {
+  const base = panel.patients.filter(p => !filters.comm || p.community === filters.comm);
+  $('tally').innerHTML = panel.tiers.map(t => {
+    const n = base.filter(p => p.tier === t.id).length;
+    return '<button class="' + t.id + '" data-tier="' + t.id + '" aria-pressed="' + (filters.tier === t.id) + '">' +
+      '<span class="n">' + n + '</span><span class="l">' + esc(t.label) + '</span></button>';
+  }).join('');
+}
+
+function rowHtml(p) {
+  const top = p.reasons[0];
+  const chips = p.chips.slice(0, 3).map(c => '<span class="chip ' + c.level + '">' + esc(c.text) + '</span>').join('') +
+    (p.chips.length > 3 ? '<span class="chip">+' + (p.chips.length - 3) + '</span>' : '');
+  const rev = p.never_reviewed ? '<span class="overdue">not yet seen</span>'
+    : (p.days_since_review >= 30 ? '<span class="overdue">' + p.days_since_review + 'd ago</span>' : p.days_since_review + 'd ago');
+  return '<button class="row' + (p.id === selected ? ' sel' : '') + '" data-id="' + p.id + '">' +
+    '<span class="bar ' + p.tier + '"></span>' +
+    '<span><span class="r-name">' + esc(p.name) + '</span> <span class="r-meta">' + (p.age ?? '') + ' &middot; Rm ' + esc(p.room) +
+      (filters.group ? '' : ' &middot; ' + esc(p.community_name)) + '</span>' +
+      (chips ? '<span class="chips">' + chips + '</span>' : '') +
+      (top && !p.chips.length ? '<div class="r-why">' + esc(top.text) + '</div>' : '') +
+    '</span>' +
+    '<span class="r-side">' +
+      (p.new_interactions ? '<span class="ix ' + p.worst_new + '">' + p.new_interactions + ' new</span><br />' : '') +
+      'Reviewed ' + rev + '</span></button>';
+}
+
+function renderList() {
+  const rows = visible();
+  let html = '';
+  if (!rows.length) html = '<div class="empty">No residents match these filters.</div>';
+  else if (filters.group) {
+    for (const c of panel.communities) {
+      const g = rows.filter(p => p.community === c.id);
+      if (!g.length) continue;
+      const urgent = g.filter(p => p.tier === 'urgent').length;
+      html += '<div class="group-h"><span>' + esc(c.name) + '</span><span>' + g.length + ' residents' +
+        (urgent ? ' &middot; ' + urgent + ' urgent' : '') + ' &middot; rounds ' + fmtDay(c.next_rounds) + '</span></div>' +
+        g.map(rowHtml).join('');
+    }
+  } else html = rows.map(rowHtml).join('');
+  $('list').innerHTML = html;
+}
+
+// --- detail ---
+const VERB = { added: 'Started', stopped: 'Stopped', changed: 'Changed' };
+function keyOf(kind, x) {
+  if (kind === 'care') return 'care:' + x.id;
+  if (kind === 'med') return 'med:' + x.id + ':' + x.change;
+  if (kind === 'finding') return 'finding:' + x.title + '|' + x.involved.join('+');
+  return 'sym:' + x.name.toLowerCase();
+}
+function acts(key) {
+  const cur = detail.since_actions[key] || '';
+  const b = (a, label) => '<button class="act" data-key="' + esc(key) + '" data-act="' + a + '" aria-pressed="' + (cur === a) + '">' + label + '</button>';
+  return '<div class="acts">' + b('accepted', 'Accept') + b('ask', 'Ask patient') + b('dismissed', 'Dismiss') + '</div>';
+}
+function spark(points) {
+  const w = 140, h = 34, pts = points.filter(p => p.severity != null);
+  if (!pts.length) return '';
+  const t0 = new Date(pts[0].at).getTime(), t1 = new Date(pts[pts.length - 1].at).getTime() || t0 + 1;
+  const xy = pts.map(p => [6 + (w - 12) * ((new Date(p.at).getTime() - t0) / Math.max(1, t1 - t0)), h - 4 - (h - 8) * p.severity / 10]);
+  const last = pts[pts.length - 1].severity;
+  const col = last >= 8 ? 'var(--bad)' : last >= 5 ? 'var(--warn)' : 'var(--accent)';
+  return '<svg width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '" aria-hidden="true">' +
+    '<line x1="0" x2="' + w + '" y1="' + (h - 4 - (h - 8) * .8) + '" y2="' + (h - 4 - (h - 8) * .8) + '" stroke="var(--border)" stroke-dasharray="3 3" />' +
+    '<polyline fill="none" stroke="' + col + '" stroke-width="2" points="' + xy.map(p => p.join(',')).join(' ') + '" />' +
+    xy.map(p => '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="2.6" fill="' + col + '" />').join('') + '</svg>';
+}
+
+function renderDetail() {
+  const d = detail;
+  if (!d) { $('dBody').hidden = true; $('placeholder').hidden = false; return; }
+  $('placeholder').hidden = true; $('dBody').hidden = false;
+  const p = d.profile, s = d.since;
+  const allergies = p.allergies.length
+    ? p.allergies.map(a => '<span class="allergy">' + esc(a.substance) + (a.reaction ? ' &mdash; ' + esc(a.reaction) : '') + '</span>').join('')
+    : '<span class="allergy ' + (d.allergy_status === 'none' ? 'none">No known allergies' : 'unknown">Allergies not recorded') + '</span>';
+
+  const sec = (title, inner) => inner ? '<div class="sec"><h3>' + title + '</h3>' + inner + '</div>' : '';
+  const why = d.reasons.length
+    ? '<ul class="why">' + d.reasons.map(r => '<li><span class="dot ' + r.tier + '"></span>' + esc(r.text) +
+        (r.action === 'ask' ? ' <span class="tag new">ask patient</span>' : '') + '</li>').join('') + '</ul>'
+    : '<div class="sub">Nothing new since the last review.</div>';
+
+  const rows = [];
+  for (const c of s.outside_care) {
+    const k = keyOf('care', c), a = d.since_actions[k];
+    rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '"><strong>' + esc(c.label) + '</strong> ' +
+      '<span class="sub">' + (c.when ? fmtDay(c.when) : '') + '</span>' + (c.note ? '<div class="sub">' + esc(c.note) + '</div>' : '') + acts(k) + '</div>');
+  }
+  for (const m of s.meds) {
+    const k = keyOf('med', m), a = d.since_actions[k];
+    rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '">' + VERB[m.change] + ': <strong>' + esc(m.name) + '</strong>' +
+      (m.outside ? '<span class="tag out">outside</span>' : '') +
+      '<div class="sub">' + esc([m.dosage, m.frequency].filter(Boolean).join(', ')) + (m.who ? ' &middot; ' + esc(m.who) : '') +
+      (m.detail ? ' &middot; ' + esc(m.detail.replace(/->/g, '→')) : '') + '</div>' + acts(k) + '</div>');
+  }
+  for (const f of s.new_findings) {
+    const k = keyOf('finding', f), a = d.since_actions[k];
+    const full = d.findings.find(x => x.title === f.title && x.involved.join('+') === f.involved.join('+'));
+    rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '"><span class="dot ' + (f.severity === 'major' ? 'urgent' : f.severity === 'moderate' ? 'week' : 'visit') + '"></span>' +
+      '<strong>' + esc(f.title) + '</strong><div class="sub">' + esc(f.involved.join(' + ')) +
+      (f.involves_outside ? ' &middot; involves an outside medicine' : '') + '</div>' +
+      (full ? '<details class="expl"><summary>Why</summary><div>' + esc(full.explanation) + '</div></details>' : '') + acts(k) + '</div>');
+  }
+  for (const x of s.symptoms) {
+    const k = keyOf('sym', x), a = d.since_actions[k];
+    const trend = x.from != null && x.to != null && x.from !== x.to ? x.from + ' → ' + x.to + '/10' : (x.to != null ? x.to + '/10' : '');
+    rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '"><strong>' + esc(x.name) + '</strong> ' + trend +
+      (x.new ? ' <span class="tag new">new</span>' : '') + ' <span class="sub">&middot; ' + x.reports + (x.reports === 1 ? ' report' : ' reports') + '</span>' + acts(k) + '</div>');
+  }
+  const sinceTitle = s.visit ? 'Since last review &middot; ' + fmtDay(s.visit.date) + ' (' + s.days + ' days)' : 'Last 30 days &middot; not yet reviewed';
+  const ck = d.last_checkin;
+  const ckLine = ck ? '<div class="sub" style="margin-bottom:.4rem">Monthly check-in ' + fmtDay(ck.at) + ': ' +
+    (ck.saw_someone ? esc(ck.label) : 'no other care') + '</div>' : '<div class="sub" style="margin-bottom:.4rem">No monthly check-in answered yet.</div>';
+
+  const meds = '<table class="meds"><tr><th>Medicine</th><th>Dose</th><th>How often</th><th>Prescriber</th></tr>' +
+    d.meds.map(m => '<tr class="' + (m.status === 'stopped' ? 'stopped' : '') + '"><td>' + esc(m.name) +
+      (m.kind === 'supplement' ? ' <span class="tag stopped">supplement</span>' : '') +
+      (m.high_risk && m.status === 'active' ? '<span class="tag risk">high-risk</span>' : '') +
+      (m.outside && m.status === 'active' ? '<span class="tag out">outside</span>' : '') + '</td><td>' + esc(m.dosage || '') + '</td><td>' +
+      esc(m.frequency || '') + '</td><td>' + esc(m.who || '') + '</td></tr>').join('') + '</table>';
+
+  const sparks = Object.entries(d.symptom_series).map(([name, pts]) =>
+    '<div class="spark">' + spark(pts) + '<span>' + esc(name) + ' <span class="sub">' +
+    pts.filter(x => x.severity != null).map(x => x.severity).join(' → ') + '</span></span></div>').join('');
+
+  const others = d.findings.filter(f => !s.new_findings.some(n => n.title === f.title && n.involved.join('+') === f.involved.join('+')));
+  const standing = others.map(f => '<div class="item"><span class="dot ' + (f.severity === 'major' ? 'urgent' : f.severity === 'moderate' ? 'week' : 'visit') + '"></span>' +
+    esc(f.title) + ' <span class="sub">' + esc(f.involved.join(' + ')) + '</span></div>').join('');
+
+  const agenda = d.agenda.length
+    ? d.agenda.map(a => '<div class="item">' + esc(a.text) + '</div>').join('') +
+      '<div class="acts"><button class="act" id="copyAgenda">Copy agenda for the visit note</button></div>'
+    : '';
+
+  $('dBody').innerHTML =
+    '<div class="d-pad"><button class="hbtn d-back" id="dBack">&lsaquo; Back to list</button>' +
+      '<div class="d-head"><div style="flex:1"><h2>' + esc(p.full_name) + '</h2>' +
+      '<div class="facts">' + (d.age ?? '') + ' yrs &middot; DOB ' + esc(d.dob) + ' &middot; ' + esc(d.community_name) + ', room ' + esc(d.room) + '</div>' +
+      '<div class="facts">' + esc(d.representative) + '</div>' +
+      (p.conditions.length ? '<div class="facts">' + esc(p.conditions.map(c => c.name).join(', ')) + '</div>' : '') +
+      (p.other_info ? '<div class="facts">' + esc(p.other_info) + '</div>' : '') +
+      '<div>' + allergies + '</div></div>' +
+      '<span class="tier-badge ' + d.tier + '">' + esc(d.tier_label) + '</span></div></div>' +
+    sec('Why they’re flagged', why) +
+    sec(sinceTitle, ckLine + (rows.join('') || '<div class="sub">No outside care, medicine changes, new findings or symptom changes.</div>')) +
+    sec('Agenda for the visit', agenda) +
+    sec('Current medicines', meds) +
+    sec('Symptoms over time', sparks) +
+    sec('Standing findings (already known)', standing) +
+    '<div class="d-foot"><button class="btn" id="reviewBtn">Mark reviewed</button>' +
+      '<span class="status" id="dStatus">' + (d.reviewed_by && d.days_since_review === 0 ? 'Reviewed today by ' + esc(d.reviewed_by) : 'Takes a new snapshot: everything here counts as seen.') + '</span></div>';
+}
+
+async function openPatient(id, { scroll = true } = {}) {
+  selected = id;
+  renderList();
+  detail = await api('/patients/' + id);
+  renderDetail();
+  document.body.classList.add('detail-open');
+  if (window.matchMedia('(max-width: 999px)').matches) $('detail').scrollTop = 0;
+  if (scroll) { const el = document.querySelector('.row.sel'); if (el) el.scrollIntoView({ block: 'nearest' }); }
+}
+function closeDetail() {
+  document.body.classList.remove('detail-open');
+  detail = null; renderDetail();
+  if (window.matchMedia('(max-width: 999px)').matches) { selected = selected; }
+}
+
+async function markReviewed() {
+  if (!selected) return;
+  const id = selected;
+  detail = await api('/patients/' + id + '/reviewed', { method: 'POST' });
+  await loadPanel();
+  renderDetail();
+  $('dStatus').textContent = 'Reviewed. Moved to Stable until something new arrives.';
+}
+
+// --- events ---
+$('tally').addEventListener('click', e => {
+  const b = e.target.closest('[data-tier]'); if (!b) return;
+  filters.tier = filters.tier === b.dataset.tier ? null : b.dataset.tier;
+  renderTally(); renderList();
+});
+$('fComm').addEventListener('change', e => { filters.comm = e.target.value; renderTally(); renderList(); });
+$('fSearch').addEventListener('input', e => { filters.q = e.target.value.trim().toLowerCase(); renderList(); });
+document.querySelectorAll('.fchip').forEach(b => b.addEventListener('click', () => {
+  filters[b.dataset.f] = !filters[b.dataset.f];
+  b.setAttribute('aria-pressed', String(filters[b.dataset.f]));
+  renderList();
+}));
+$('list').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) openPatient(r.dataset.id, { scroll: false }); });
+$('detail').addEventListener('click', async e => {
+  if (e.target.closest('#dBack')) { closeDetail(); return; }
+  if (e.target.closest('#reviewBtn')) { markReviewed(); return; }
+  if (e.target.closest('#copyAgenda')) {
+    const text = detail.profile.full_name + ' - agenda\n' + detail.agenda.map(a => '- ' + a.text).join('\n');
+    try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
+    return;
+  }
+  const a = e.target.closest('.act[data-act]');
+  if (a) {
+    const next = a.getAttribute('aria-pressed') === 'true' ? null : a.dataset.act;
+    detail = await api('/patients/' + selected + '/action', { method: 'POST', body: JSON.stringify({ key: a.dataset.key, action: next }) });
+    renderDetail();
+    loadPanel();
+  }
+});
+$('resetBtn').addEventListener('click', async () => {
+  if (!confirm('Put every made-up resident back to the start of the demo?')) return;
+  await api('/reset', { method: 'POST' });
+  selected = null; detail = null; renderDetail(); loadPanel();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input, select, textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
+  const ids = [...document.querySelectorAll('.row')].map(r => r.dataset.id);
+  const i = ids.indexOf(selected);
+  if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); if (ids.length) openPatient(ids[Math.min(ids.length - 1, i + 1)]); }
+  else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); if (ids.length) openPatient(ids[Math.max(0, i - 1)]); }
+  else if (e.key === 'Enter' && selected) openPatient(selected);
+  else if (e.key === 'r' && selected) markReviewed();
+  else if (e.key === '/') { e.preventDefault(); $('fSearch').focus(); }
+  else if (e.key === 'Escape') closeDetail();
+});
+
+loadPanel().then(() => {
+  // Wide screens open the first resident straight away; phones start on the list.
+  const first = document.querySelector('.row');
+  if (!window.matchMedia('(max-width: 999px)').matches && first) openPatient(first.dataset.id, { scroll: false });
+});
+</script>
+</body>
+</html>

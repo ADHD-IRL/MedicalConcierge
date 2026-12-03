@@ -501,50 +501,55 @@ class MedListStore:
         baseline = self.get_baseline(baseline_id)
         if baseline is None:
             raise KeyError(baseline_id)
+        return diff_against(baseline, self.list_items())
 
-        current = {i.id: i for i in self.list_items()}
-        base = {i.id: i for i in baseline.items}
 
-        # Only active newcomers count as "added"; an item that was both added
-        # and stopped since the baseline is a net no-op for comparison.
-        added = [
-            i for item_id, i in current.items()
-            if item_id not in base and i.status == ItemStatus.active
+def diff_against(baseline: Baseline, items: list[MedListItem]) -> BaselineDiff:
+    """Net change of the list since a snapshot. Pure, so the clinician demo
+    can use it on records that never touch a database."""
+    current = {i.id: i for i in items}
+    base = {i.id: i for i in baseline.items}
+
+    # Only active newcomers count as "added"; an item that was both added
+    # and stopped since the baseline is a net no-op for comparison.
+    added = [
+        i for item_id, i in current.items()
+        if item_id not in base and i.status == ItemStatus.active
+    ]
+    stopped: list[MedListItem] = []
+    changed: list[ChangedItem] = []
+    unchanged = 0
+
+    for item_id, base_item in base.items():
+        now = current.get(item_id)
+        if now is None:
+            continue  # items are never hard-deleted; defensive only
+        if now.status == ItemStatus.stopped and base_item.status == ItemStatus.active:
+            stopped.append(now)
+            continue
+        field_changes = [
+            FieldChange(
+                field=f,
+                before=_as_str(getattr(base_item, f)),
+                after=_as_str(getattr(now, f)),
+            )
+            for f in _COMPARED_FIELDS
+            if _as_str(getattr(base_item, f)) != _as_str(getattr(now, f))
         ]
-        stopped: list[MedListItem] = []
-        changed: list[ChangedItem] = []
-        unchanged = 0
+        if field_changes:
+            changed.append(ChangedItem(item=now, changes=field_changes))
+        else:
+            unchanged += 1
 
-        for item_id, base_item in base.items():
-            now = current.get(item_id)
-            if now is None:
-                continue  # items are never hard-deleted; defensive only
-            if now.status == ItemStatus.stopped and base_item.status == ItemStatus.active:
-                stopped.append(now)
-                continue
-            field_changes = [
-                FieldChange(
-                    field=f,
-                    before=_as_str(getattr(base_item, f)),
-                    after=_as_str(getattr(now, f)),
-                )
-                for f in _COMPARED_FIELDS
-                if _as_str(getattr(base_item, f)) != _as_str(getattr(now, f))
-            ]
-            if field_changes:
-                changed.append(ChangedItem(item=now, changes=field_changes))
-            else:
-                unchanged += 1
-
-        return BaselineDiff(
-            baseline_id=baseline.id,
-            baseline_name=baseline.name,
-            baseline_created_at=baseline.created_at,
-            added=added,
-            stopped=stopped,
-            changed=changed,
-            unchanged_count=unchanged,
-        )
+    return BaselineDiff(
+        baseline_id=baseline.id,
+        baseline_name=baseline.name,
+        baseline_created_at=baseline.created_at,
+        added=added,
+        stopped=stopped,
+        changed=changed,
+        unchanged_count=unchanged,
+    )
 
 
 def _as_str(value) -> str | None:

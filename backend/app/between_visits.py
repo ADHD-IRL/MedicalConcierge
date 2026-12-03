@@ -45,6 +45,8 @@ _GENERIC = {
     # placeholders documents use when no name is given
     "provider", "providers", "prescriber", "physician", "pcp", "unknown", "per", "nurse",
     "practitioner", "self", "patient", "otc", "none", "not", "listed", "see", "label",
+    # bought over the counter, by the person or their family: no prescriber
+    "family", "over", "counter", "son", "daughter", "wife", "husband", "caregiver",
 }
 
 

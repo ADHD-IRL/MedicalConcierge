@@ -167,6 +167,9 @@ class MedListItem(BaseModel):
     frequency: str | None = None
     status: ItemStatus = ItemStatus.active
     notes: str | None = None
+    prescriber: str | None = Field(
+        None, description="Who prescribed it, as the person entered it. Overrides the "
+        "prescriber read off the source document.")
     source_record_id: str | None = Field(
         None, description="Ingested record this item was created from, if any."
     )
@@ -203,6 +206,53 @@ class SymptomReport(BaseModel):
     @property
     def label(self) -> str:
         return (self.name or self.text or "Symptom").strip()
+
+
+class Visit(BaseModel):
+    """A visit with the person's own clinician. Marking one snapshots the list
+    and the findings, so the next "since your last visit" summary has a fixed
+    point to compare against."""
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    date: str = Field(..., max_length=10, description="ISO date of the visit.")
+    clinician: str | None = Field(None, max_length=160)
+    note: str | None = Field(None, max_length=600)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    baseline_id: str | None = None
+    finding_keys: list[str] = Field(default_factory=list)
+
+
+class OutsideCareKind(str, Enum):
+    other_doctor = "other_doctor"
+    urgent_care = "urgent_care"
+    er = "er"
+    hospital = "hospital"
+
+
+OUTSIDE_CARE_LABELS = {
+    OutsideCareKind.other_doctor: "Other doctor",
+    OutsideCareKind.urgent_care: "Urgent care",
+    OutsideCareKind.er: "ER visit",
+    OutsideCareKind.hospital: "Hospital stay",
+}
+
+
+class CareCheckin(BaseModel):
+    """The monthly "seen anyone else?" answer. A recorded "no" matters: it
+    tells a clinician that silence means nothing happened, not nobody asked."""
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    saw_someone: bool
+    kinds: list[OutsideCareKind] = Field(default_factory=list, max_length=4)
+    when: str | None = Field(None, max_length=40)
+    where: str | None = Field(None, max_length=160)
+    note: str | None = Field(None, max_length=600)
+
+    @property
+    def label(self) -> str:
+        kinds = ", ".join(OUTSIDE_CARE_LABELS[k] for k in self.kinds) or "Saw another clinician"
+        return kinds + (f" - {self.where}" if self.where else "")
 
 
 class Allergy(BaseModel):

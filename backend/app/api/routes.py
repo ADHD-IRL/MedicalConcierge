@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import datetime as _dt
 import json
 from datetime import date, datetime
 
@@ -27,10 +28,13 @@ from app.panel import observations as panel_observations
 from app.panel.llm import PanelUnavailable
 from app.panel.registry import load_registry
 from app.panel.schemas import ObservationStatus
-from app import people
+from app import between_visits, people
 from app.interactions.allergy import allergy_findings
 from app.schemas import (
+    CareCheckin,
     HealthProfile,
+    OutsideCareKind,
+    Visit,
     IngestResponse,
     MedListItem,
     RecordKind,
@@ -620,6 +624,7 @@ class NewItemRequest(BaseModel):
     dosage: str | None = None
     frequency: str | None = None
     notes: str | None = None
+    prescriber: str | None = Field(None, max_length=160)
 
 
 class ItemUpdateRequest(BaseModel):
@@ -627,6 +632,7 @@ class ItemUpdateRequest(BaseModel):
     dosage: str | None = None
     frequency: str | None = None
     notes: str | None = None
+    prescriber: str | None = Field(None, max_length=160)
     status: str | None = Field(None, pattern="^(active|stopped)$")
 
 
@@ -637,8 +643,23 @@ class NewBaselineRequest(BaseModel):
 @router.get("/list")
 def get_med_list():
     store = get_list_store()
+    items = store.list_items()
+    by_id = {r.id: r for r in get_store().list_all()}
+    profile = store.get_profile()
+    usual = between_visits.usual_prescriber(profile, items, by_id)
+    prescribers, outside = {}, {}
+    for i in items:
+        who = between_visits.prescriber_of(i, by_id)
+        if who:
+            prescribers[i.id] = who
+        reason = between_visits.outside_reason(i, by_id, profile, usual)
+        if reason:
+            outside[i.id] = reason
     return {
-        "items": [i.model_dump(mode="json") for i in store.list_items()],
+        "items": [i.model_dump(mode="json") for i in items],
+        "prescribers": prescribers,
+        "outside": outside,
+        "usual_prescriber": usual,
         "baselines": [
             {"id": b.id, "name": b.name, "created_at": b.created_at.isoformat(),
              "item_count": len(b.items)}
@@ -667,6 +688,7 @@ async def add_list_item(body: NewItemRequest):
         dosage=body.dosage,
         frequency=body.frequency,
         notes=body.notes,
+        prescriber=(body.prescriber or "").strip() or None,
     )
     get_list_store().add_item(item)
     return item.model_dump(mode="json")
@@ -702,6 +724,102 @@ def compare_baseline(baseline_id: str):
     except KeyError:
         raise HTTPException(status_code=404, detail="No such baseline.")
     return diff.model_dump(mode="json")
+
+
+# --- visits and the between-visit check-in ------------------------------------
+
+
+def since_last_visit_summary() -> dict:
+    list_store = get_list_store()
+    records = get_store().list_all()
+    screening = _screening_records()
+    visits = list_store.list_visits()
+    diff = None
+    if visits and visits[0].baseline_id:
+        try:
+            diff = list_store.compare_to_baseline(visits[0].baseline_id)
+        except KeyError:
+            diff = None
+    return between_visits.build_summary(
+        profile=list_store.get_profile(),
+        items=list_store.list_items(),
+        records=records,
+        history=list_store.history(),
+        visits=visits,
+        baseline_diff=diff,
+        checkins=list_store.list_checkins(),
+        findings=_findings(screening),
+        symptoms=list_store.list_symptoms(),
+    )
+
+
+class VisitRequest(BaseModel):
+    date: _dt.date | None = None
+    clinician: str | None = Field(None, max_length=160)
+    note: str | None = Field(None, max_length=600)
+
+
+class CheckinRequest(BaseModel):
+    saw_someone: bool
+    kinds: list[OutsideCareKind] = Field(default_factory=list, max_length=4)
+    when: str | None = Field(None, max_length=40)
+    where: str | None = Field(None, max_length=160)
+    note: str | None = Field(None, max_length=600)
+
+
+@router.get("/since-visit")
+def since_visit():
+    return since_last_visit_summary()
+
+
+@router.get("/visits")
+def list_visits():
+    return {"visits": [v.model_dump(mode="json") for v in get_list_store().list_visits()]}
+
+
+@router.post("/visits")
+def add_visit(body: VisitRequest):
+    """Marks a visit with the person's own clinician and snapshots the list
+    and the current findings, so the next summary shows only what is new."""
+    when = body.date or date.today()
+    if when > date.today():
+        raise HTTPException(status_code=422, detail="A visit can't be in the future.")
+    list_store = get_list_store()
+    clinician = (body.clinician or "").strip() or list_store.get_profile().primary_clinician
+    label = f"Visit with {clinician} on {when.isoformat()}" if clinician else f"Visit on {when.isoformat()}"
+    baseline = list_store.create_baseline(label[:120])
+    visit = list_store.add_visit(Visit(
+        date=when.isoformat(), clinician=clinician, note=(body.note or "").strip() or None,
+        baseline_id=baseline.id,
+        finding_keys=[between_visits.finding_key(f) for f in _findings()],
+    ))
+    return {"visit": visit.model_dump(mode="json")}
+
+
+@router.delete("/visits/{visit_id}")
+def delete_visit(visit_id: str):
+    if not get_list_store().delete_visit(visit_id):
+        raise HTTPException(status_code=404, detail="No such visit.")
+    return {"deleted": visit_id}
+
+
+@router.get("/checkins")
+def list_checkins():
+    return {"checkins": [c.model_dump(mode="json") for c in get_list_store().list_checkins()]}
+
+
+@router.post("/checkins")
+def add_checkin(body: CheckinRequest):
+    if not body.saw_someone and (body.kinds or body.where):
+        raise HTTPException(status_code=422, detail="A 'no' answer has no details.")
+    checkin = get_list_store().add_checkin(CareCheckin(
+        saw_someone=body.saw_someone,
+        kinds=list(dict.fromkeys(body.kinds)) if body.saw_someone else [],
+        when=(body.when or "").strip() or None,
+        where=(body.where or "").strip() or None,
+        note=(body.note or "").strip() or None,
+    ))
+    return {"checkin": checkin.model_dump(mode="json")}
 
 
 @router.post("/reset")
@@ -749,6 +867,8 @@ def export_records(format: str = "json"):
             "history": [e.model_dump(mode="json") for e in list_store.history()],
             "symptoms": [x.model_dump(mode="json") for x in list_store.list_symptoms()],
             "profile": list_store.get_profile().model_dump(mode="json"),
+            "visits": [v.model_dump(mode="json") for v in list_store.list_visits()],
+            "care_checkins": [c.model_dump(mode="json") for c in list_store.list_checkins()],
         }
 
     if format == "pdf":
@@ -765,6 +885,7 @@ def export_records(format: str = "json"):
             symptoms=symptoms,
             open_questions=[o.text for o in list_store.list_observations()
                             if o.status == ObservationStatus.open],
+            since=since_last_visit_summary(),
         )
         pdf_bytes = build_pdf(
             screening, findings=findings, labs=store.list_labs(),

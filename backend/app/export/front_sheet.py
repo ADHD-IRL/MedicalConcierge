@@ -47,6 +47,7 @@ class FrontSheetData:
     symptoms: list[SymptomReport]
     open_questions: list[str] = field(default_factory=list)
     changes_window_days: int = 90
+    since: dict | None = None  # between_visits.build_summary(...)
 
 
 # --- matching helpers ---------------------------------------------------------
@@ -76,15 +77,17 @@ def documents_say_stopped(item: MedListItem, records: list[NormalizedRecord]) ->
 
 
 def _prescriber(item: MedListItem, by_id: dict[str, NormalizedRecord]) -> str | None:
+    if item.prescriber:
+        return item.prescriber
     r = by_id.get(item.source_record_id or "")
     return r.extracted.prescriber_or_source if r is not None else None
 
 
 def _source_of(item: MedListItem, by_id: dict[str, NormalizedRecord], usual: str | None) -> str:
     r = by_id.get(item.source_record_id or "")
+    who = _prescriber(item, by_id)
     if r is None:
-        return "patient"
-    who = r.extracted.prescriber_or_source
+        return who if who and who != usual else "patient"
     bits = [b for b in (None if who == usual else who, r.extracted.date_documented) if b]
     return ", ".join(bits) or "document"
 
@@ -237,9 +240,14 @@ def render_front_sheet(w, d: FrontSheetData, margin: float, text_w: float) -> No
                    color=_GRAY, indent=6, gap=1)
         else:
             usual = None
+        from app.between_visits import outside_reason, usual_prescriber
+
+        own = usual_prescriber(p, d.items, by_id)
         rows = []
         for i in active:
             flag = "DOCUMENT SAYS STOPPED - confirm" if documents_say_stopped(i, d.records) else ""
+            if not flag and outside_reason(i, by_id, p, own):
+                flag = "Outside prescriber"
             name = _short_name(i) + (" (supplement)" if i.kind == RecordKind.supplement else "")
             rows.append(([name, i.dosage or "-", i.frequency or "-",
                           _source_of(i, by_id, usual), flag],
@@ -250,23 +258,15 @@ def render_front_sheet(w, d: FrontSheetData, margin: float, text_w: float) -> No
     else:
         w.text("No current medicines or supplements recorded.", size=9.5, color=_GRAY, indent=6)
 
-    # Recent changes.
-    cutoff = datetime.utcnow() - timedelta(days=d.changes_window_days)
-    changes = [e for e in d.history
-               if e.action in ("created", "stopped", "reactivated", "updated") and e.timestamp >= cutoff]
-    changes.sort(key=lambda e: e.timestamp, reverse=True)
-    _section(w, f"CHANGES IN THE LAST {d.changes_window_days} DAYS")
-    if changes:
-        word = {"created": "Added", "stopped": "Stopped", "reactivated": "Restarted", "updated": "Changed"}
-        for e in changes[:8]:
-            name = e.item_snapshot.canonical_name or e.item_snapshot.name
-            detail = f" - {e.detail}" if e.action == "updated" and e.detail else ""
-            w.text(f"{e.timestamp:%Y-%m-%d}  {word[e.action]}: {name}{detail}", size=9.0, indent=6, gap=0.5)
-        if len(changes) > 8:
-            w.text(f"... and {len(changes) - 8} more (full history on request).", size=8.5,
-                   color=_GRAY, indent=6)
+    # Since the last visit, when one is marked; otherwise recent changes.
+    if d.since and d.since.get("visit"):
+        _since_section(w, d.since)
     else:
-        w.text("None recorded.", size=9.0, color=_GRAY, indent=6)
+        _recent_changes(w, d)
+        if d.since and d.since.get("outside_care"):
+            _section(w, "CARE FROM OTHERS (PATIENT-REPORTED)", _RED)
+            for c in d.since["outside_care"]:
+                _care_line(w, c)
 
     # Symptoms.
     if d.symptoms:
@@ -289,6 +289,65 @@ def render_front_sheet(w, d: FrontSheetData, margin: float, text_w: float) -> No
     w.text("Supporting detail follows: screening findings, every entry as read from the patient's "
            "documents with reading confidence, lab results, and symptom history.",
            size=8.0, color=_GRAY)
+
+
+def _care_line(w, c: dict) -> None:
+    acute = {"er", "hospital"} & set(c.get("kinds") or [])
+    when = c.get("when") or (c.get("recorded") or "")[:10]
+    text = f"{when}  {c['label']}" + (f' - "{c["note"]}"' if c.get("note") else "")
+    w.text(text, size=9.0, bold=bool(acute), color=_RED if acute else _BLACK, indent=6, gap=0.5)
+
+
+def _since_section(w, s: dict) -> None:
+    v = s["visit"]
+    head = f"SINCE THE LAST VISIT ({v['date']}" + (f", {v['clinician']}" if v.get("clinician") else "") + ")"
+    _section(w, head)
+    wrote = False
+    if s.get("outside_care"):
+        w.text("Care from others (patient-reported):", size=9.0, bold=True, color=_RED, indent=6, gap=0.5)
+        for c in s["outside_care"]:
+            _care_line(w, c)
+        wrote = True
+    word = {"added": "Added", "stopped": "Stopped", "changed": "Changed"}
+    for m in s.get("meds", [])[:10]:
+        bits = [f"{word[m['change']]}: {m['name']}"]
+        if m.get("detail"):
+            bits.append(m["detail"])
+        if m.get("outside"):
+            bits.append(f"OUTSIDE - {m['outside']}")
+        elif m.get("who"):
+            bits.append(m["who"])
+        w.text(" - ".join(bits), size=9.0, color=_RED if m.get("outside") else _BLACK,
+               indent=6, gap=0.5)
+        wrote = True
+    for f in s.get("new_findings", [])[:5]:
+        tag = "NEW, IMPORTANT" if f["severity"] == FindingSeverity.major.value else "New"
+        extra = " - involves an outside medicine" if f.get("involves_outside") else ""
+        w.text(f"[{tag}] {f['title']} ({', '.join(f['involved'])}){extra}", size=9.0,
+               color=_RED if f["severity"] == FindingSeverity.major.value else _BLACK, indent=6, gap=0.5)
+        wrote = True
+    if not wrote:
+        w.text("No medicine changes, outside care or new findings recorded.", size=9.0,
+               color=_GRAY, indent=6)
+
+
+def _recent_changes(w, d: FrontSheetData) -> None:
+    cutoff = datetime.utcnow() - timedelta(days=d.changes_window_days)
+    changes = [e for e in d.history
+               if e.action in ("created", "stopped", "reactivated", "updated") and e.timestamp >= cutoff]
+    changes.sort(key=lambda e: e.timestamp, reverse=True)
+    _section(w, f"CHANGES IN THE LAST {d.changes_window_days} DAYS")
+    if changes:
+        word = {"created": "Added", "stopped": "Stopped", "reactivated": "Restarted", "updated": "Changed"}
+        for e in changes[:8]:
+            name = e.item_snapshot.canonical_name or e.item_snapshot.name
+            detail = f" - {e.detail}" if e.action == "updated" and e.detail else ""
+            w.text(f"{e.timestamp:%Y-%m-%d}  {word[e.action]}: {name}{detail}", size=9.0, indent=6, gap=0.5)
+        if len(changes) > 8:
+            w.text(f"... and {len(changes) - 8} more (full history on request).", size=8.5,
+                   color=_GRAY, indent=6)
+    else:
+        w.text("None recorded.", size=9.0, color=_GRAY, indent=6)
 
 
 # --- emergency wallet card ----------------------------------------------------

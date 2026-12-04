@@ -441,6 +441,19 @@
   .panel-urgent.lvl-sensitive, .panel-urgent.lvl-concern {
     background: var(--warn-soft); color: var(--warn);
   }
+  .panel-h3.first { border-top: 0; padding-top: 0; margin-top: .9rem; }
+  .panel-tier {
+    font-size: .76rem; font-weight: 650; color: var(--accent); margin: .7rem 0 .3rem;
+  }
+  details.panel-discussion {
+    margin-top: 1.2rem; border: 1px solid var(--border); border-radius: 10px;
+    padding: .2rem .9rem .6rem;
+  }
+  details.panel-discussion > summary {
+    cursor: pointer; font-size: .86rem; font-weight: 650; padding: .55rem 0 .35rem;
+  }
+  details.panel-discussion > summary .sub { font-weight: 400; color: var(--text-dim); font-size: .8rem; }
+  details.panel-discussion[open] > summary { margin-bottom: .2rem; }
   details.panel-more { margin-top: .6rem; }
   details.panel-more > summary {
     cursor: pointer; font-size: .8rem; color: var(--accent); padding: .3rem 0;
@@ -1472,11 +1485,12 @@
       <div class="panel-round" id="panelRound">Starting&hellip;</div>
       <div class="panel-speakers" id="panelSpeakers"></div>
     </div>
+    <div id="panelTop" hidden></div>
     <div id="obsSection" hidden>
-      <div class="panel-h3">Open questions the panel is waiting on</div>
-      <p class="panel-intro">The panel said each of these would settle something it
-        couldn't. Answer any you've found out and the next review treats it as fact
-        &mdash; experts whose stated conditions it meets are asked to concede.</p>
+      <div class="panel-h3 first">Things you can find out</div>
+      <p class="panel-intro">Each of these would settle something the panel couldn't agree
+        on. Often it's a phone call to the pharmacy, a reading at home, or a date on a bottle.
+        Answer any you know and the next review treats it as fact.</p>
       <div id="obsList"></div>
     </div>
     <div id="panelResult" hidden></div>
@@ -1723,6 +1737,7 @@ function renderObservations() {
   const open = observations.filter(o => o.status === 'open');
   const answered = observations.filter(o => o.status === 'answered');
   $('obsSection').hidden = open.length === 0 && answered.length === 0;
+  updatePanelBadge();
 
   $('obsList').innerHTML = [...open, ...answered].map(o => {
     if (o.status === 'answered') {
@@ -1787,6 +1802,8 @@ $('panelBtn').addEventListener('click', async () => {
   btn.textContent = 'The panel is meeting…';
   $('panelResult').hidden = true;
   $('panelResult').innerHTML = '';
+  $('panelTop').hidden = true;
+  $('panelTop').innerHTML = '';
   $('panelFoot').hidden = true;
   $('panelBadge').hidden = true;
   $('panelProgress').hidden = false;
@@ -1833,8 +1850,10 @@ $('panelBtn').addEventListener('click', async () => {
         } else if (ev.type === 'error') {
           throw new Error(ev.message);
         } else if (ev.type === 'review') {
-          renderPanel(ev.review);
-          loadObservations();  // the run just produced a fresh set to chase
+          const review = ev.review;
+          renderPanel(review);
+          // the run just produced a fresh set to chase; re-render so they replace the raw list
+          loadObservations().then(() => { if (lastReview === review) renderPanel(review); });
           $('panelNote').value = '';
           pendingSymptomId = null;
         }
@@ -2315,45 +2334,85 @@ $('personMenu').addEventListener('click', async (e) => {
   }
 });
 
+// Questions first: what the reader can find out and what to ask lead the result;
+// the debate that produced them (agreement, disagreement, transcript) is one
+// click away. Read cold, deliberately adversarial arguments alarm more than
+// they inform, while the questions are what a family can act on.
+const TIER_ORDER = ['free_now', 'pharmacist', 'appointment', 'specialist'];
+let lastReview = null;
+
+function updatePanelBadge() {
+  if (!lastReview || lastReview.halted) { $('panelBadge').hidden = true; return; }
+  const open = observations.filter(o => o.status === 'open').length;
+  const asks = lastReview.questions.length;
+  const parts = [];
+  if (open) parts.push(open + ' to find out');
+  if (asks) parts.push(asks + ' to ask');
+  $('panelBadge').textContent = parts.join(' · ') || 'nothing open';
+  $('panelBadge').hidden = false;
+}
+
 function renderPanel(r) {
+  lastReview = r;
+  const top = [];
   const out = [];
 
   if (r.urgency_message) {
-    out.push('<div class="panel-urgent lvl-' + esc(r.urgency) + '">' + esc(r.urgency_message) + '</div>');
+    top.push('<div class="panel-urgent lvl-' + esc(r.urgency) + '">' + esc(r.urgency_message) + '</div>');
   }
   if (r.halted) {
-    $('panelResult').innerHTML = out.join('') || '<div class="panel-note">The panel did not run.</div>';
-    $('panelResult').hidden = false;
+    $('panelTop').innerHTML = top.join('') || '<div class="panel-note">The panel did not run.</div>';
+    $('panelTop').hidden = false;
+    $('panelResult').hidden = true;
+    updatePanelBadge();
     return;
   }
 
   if (r.resolved && r.resolved.length) {
-    out.push(r.resolved.map(x =>
+    top.push(r.resolved.map(x =>
       '<div class="panel-resolved">&#10003; <span class="topic">Settled: ' + esc(x.topic) + '</span>'
       + '<div>' + esc(x.outcome) + '</div>'
       + '<div style="font-size:.78rem;opacity:.85">Because you found out: ' + esc(x.settled_by) + '</div>'
       + '</div>').join(''));
   }
-  out.push('<div class="panel-headline">' + esc(r.headline) + '</div>');
-  out.push('<div class="panel-summary">' + esc(r.summary) + '</div>');
+  top.push('<div class="panel-headline">' + esc(r.headline) + '</div>');
 
-  // Who was in the room, including who was deliberately left out.
-  if (r.seated.length) {
-    out.push('<details class="panel-more"><summary>Who was in the room ('
-      + r.seated.length + ' experts)</summary>');
-    out.push(r.seated.map(s => '<div class="panel-q"><span class="panel-q-text">' + esc(s.name)
-      + '</span><div class="panel-q-why">' + esc(s.reason) + '</div></div>').join(''));
-    if (r.not_seated.length) {
-      out.push('<div class="panel-q-why" style="margin-top:.6rem"><strong>Deliberately not seated:</strong> '
-        + r.not_seated.map(s => esc(s.name) + ' — ' + esc(s.reason)).join('; ') + '</div>');
-    }
-    if (r.framing) out.push('<div class="panel-note">How the panel framed it: ' + esc(r.framing) + '</div>');
-    if (r.unknowns.length) {
-      out.push('<div class="panel-note"><strong>What nobody here could see:</strong><ul>'
-        + r.unknowns.map(u => '<li>' + esc(u) + '</li>').join('') + '</ul></div>');
-    }
-    out.push('</details>');
+  // Things to find out are the tracked observations, rendered in #obsSection
+  // between the two halves. Before they load (or if none were derived), fall
+  // back to the panel's raw list so the questions never go missing.
+  const tracked = observations.length > 0;
+  if (!tracked && r.discriminating_observations.length) {
+    top.push('<div class="panel-h3 first">Things you can find out</div><ul>'
+      + r.discriminating_observations.map(o => '<li>' + esc(o) + '</li>').join('') + '</ul>');
   }
+
+  if (r.questions.length) {
+    out.push('<div class="panel-h3">Questions to ask, and who to ask</div>');
+    const byTier = {};
+    r.questions.forEach(q => { (byTier[q.tier] = byTier[q.tier] || []).push(q); });
+    const tiers = TIER_ORDER.filter(t => byTier[t]).concat(Object.keys(byTier).filter(t => !TIER_ORDER.includes(t)));
+    tiers.forEach(t => {
+      out.push('<div class="panel-tier">' + esc(TIER_LABEL[t] || t) + '</div>');
+      out.push(byTier[t].map(q =>
+        '<div class="panel-q"><div class="panel-q-text">&ldquo;' + esc(q.question) + '&rdquo;</div>'
+        + '<div class="panel-q-why">' + esc(q.why) + '</div>'
+        + (q.about.length ? '<div class="panel-meta"><span class="panel-tag">' + q.about.map(esc).join(', ') + '</span></div>' : '')
+        + '</div>').join(''));
+    });
+  } else if (!r.discriminating_observations.length) {
+    out.push('<div class="panel-note">The panel had no questions this time.</div>');
+  }
+
+  // --- the discussion behind the questions, folded ---
+  const counts = [];
+  if (r.concerns.length) counts.push(r.concerns.length + ' agreed');
+  if (r.dissent.length) counts.push(r.dissent.length + ' disagreed');
+  if (r.seated.length) counts.push(r.seated.length + ' experts');
+  out.push('<details class="panel-discussion"><summary>How the panel got here'
+    + (counts.length ? ' <span class="sub">(' + counts.join(', ') + ')</span>' : '') + '</summary>');
+  out.push('<div class="panel-intro" style="margin:0 0 .6rem">Some of these experts are there to argue the worst case, '
+    + 'so parts of the discussion sound more alarming than the conclusions. Nothing here is an instruction to change what you take.</div>');
+  if (r.summary) out.push('<div class="panel-summary">' + esc(r.summary) + '</div>');
 
   if (r.concerns.length) {
     out.push('<div class="panel-h3">What the panel agreed is worth raising</div>');
@@ -2382,20 +2441,22 @@ function renderPanel(r) {
     ).join(''));
   }
 
-  if (r.questions.length) {
-    out.push('<div class="panel-h3">What to ask, and who to ask</div>');
-    out.push(r.questions.map(q =>
-      '<div class="panel-q"><div class="panel-q-text">&ldquo;' + esc(q.question) + '&rdquo;</div>'
-      + '<div class="panel-q-why">' + esc(q.why) + '</div>'
-      + '<div class="panel-meta"><span class="panel-tag">' + esc(TIER_LABEL[q.tier] || q.tier) + '</span>'
-      + (q.about.length ? '<span class="panel-tag">' + q.about.map(esc).join(', ') + '</span>' : '')
-      + '</div></div>'
-    ).join(''));
-  }
-
-  if (r.discriminating_observations.length) {
-    out.push('<div class="panel-h3">What would settle the open questions</div><ul>');
-    out.push(r.discriminating_observations.map(o => '<li>' + esc(o) + '</li>').join('') + '</ul>');
+  // Who was in the room, including who was deliberately left out.
+  if (r.seated.length) {
+    out.push('<details class="panel-more"><summary>Who was in the room ('
+      + r.seated.length + ' experts)</summary>');
+    out.push(r.seated.map(s => '<div class="panel-q"><span class="panel-q-text">' + esc(s.name)
+      + '</span><div class="panel-q-why">' + esc(s.reason) + '</div></div>').join(''));
+    if (r.not_seated.length) {
+      out.push('<div class="panel-q-why" style="margin-top:.6rem"><strong>Deliberately not seated:</strong> '
+        + r.not_seated.map(s => esc(s.name) + ' — ' + esc(s.reason)).join('; ') + '</div>');
+    }
+    if (r.framing) out.push('<div class="panel-note">How the panel framed it: ' + esc(r.framing) + '</div>');
+    if (r.unknowns.length) {
+      out.push('<div class="panel-note"><strong>What nobody here could see:</strong><ul>'
+        + r.unknowns.map(u => '<li>' + esc(u) + '</li>').join('') + '</ul></div>');
+    }
+    out.push('</details>');
   }
 
   if (r.dropped.length) {
@@ -2420,6 +2481,7 @@ function renderPanel(r) {
       + '</div><div class="panel-take-body">' + esc(c.text) + '</div></div>').join(''));
     out.push('</details>');
   }
+  out.push('</details>');
 
   if (r.what_this_cannot_tell.length) {
     out.push('<div class="panel-note"><strong>What this cannot tell you:</strong><ul>'
@@ -2429,21 +2491,21 @@ function renderPanel(r) {
     out.push('<div class="panel-note">' + esc(r.correlated_model_note) + '</div>');
   }
 
+  $('panelTop').innerHTML = top.join('');
+  $('panelTop').hidden = false;
   $('panelResult').innerHTML = out.join('');
   $('panelResult').hidden = false;
   $('panelFoot').hidden = false;
   $('panelPdfBtn').hidden = false;
-  $('panelBadge').hidden = false;
-  $('panelBadge').textContent = r.concerns.length + ' agreed · ' + r.dissent.length + ' unresolved';
+  updatePanelBadge();
 }
 
 $('panelPdfBtn').addEventListener('click', () => { window.location = '/api/panel/pdf'; });
 
 // A completed review outlives a page reload - re-running it costs real money.
-fetch('/api/panel/latest').then(r => r.json()).then(d => {
+loadObservations().then(() => fetch('/api/panel/latest')).then(r => r.json()).then(d => {
   if (d.review) renderPanel(d.review);
 }).catch(() => {});
-loadObservations();
 loadSymptoms();
 loadProfile();
 loadBackupNote();
@@ -3261,7 +3323,8 @@ $('resetBtn').addEventListener('click', async () => {
     records = []; mlItems = []; mlBaselines = []; editingId = null; historyOpenId = null;
     observations = []; chatTurns = [];
     $('diffPanel').hidden = true;
-    $('panelResult').hidden = true; $('panelFoot').hidden = true;
+    $('panelResult').hidden = true; $('panelTop').hidden = true; $('panelFoot').hidden = true;
+    lastReview = null;
     $('panelPdfBtn').hidden = true; $('panelBadge').hidden = true;
     render(); renderMedList(); renderFindings([]); renderLabs([]); renderObservations(); renderChat();
     $('mlStatus').textContent = 'Everything was archived to the downloaded PDF and erased. Fresh start!';

@@ -131,7 +131,8 @@
   .dot.visit { background: var(--accent); } .dot.stable { background: var(--stable); }
   .item { padding: .45rem 0; border-top: 1px dashed var(--border); font-size: .88rem; }
   .item:first-of-type { border-top: none; }
-  .item.done { opacity: .55; }
+  .item.done { color: var(--text-dim); }
+  .item.done strong { font-weight: 600; }
   .sub { color: var(--text-dim); font-size: .8rem; }
   .acts { display: flex; gap: .3rem; flex-wrap: wrap; margin-top: .3rem; }
   .act { border: 1px solid var(--border); background: var(--surface); color: var(--text-dim); border-radius: 7px;
@@ -159,6 +160,20 @@
   .placeholder { color: var(--text-dim); padding: 2.5rem 1.2rem; text-align: center; font-size: .9rem; }
   details.expl summary { cursor: pointer; color: var(--accent); font-size: .76rem; }
   details.expl div { font-size: .8rem; color: var(--text-dim); margin-top: .2rem; }
+  /* --- what goes back to the family --- */
+  .fam { margin-top: .35rem; }
+  .fam label { display: block; font-size: .72rem; font-weight: 700; color: var(--accent); margin-bottom: .15rem; }
+  .fam input, .fam textarea { width: 100%; font: inherit; font-size: .84rem; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--surface-2); color: var(--text); padding: .3rem .45rem; }
+  .fam textarea { min-height: 54px; resize: vertical; }
+  .fam .saved { font-size: .72rem; color: var(--good); margin-left: .3rem; }
+  .fam-ans { margin-top: .3rem; font-size: .82rem; background: var(--good-soft); color: var(--good); border-radius: 7px; padding: .3rem .5rem; }
+  .fam-ans.none { background: var(--surface-2); color: var(--text-dim); }
+  .send-sum { font-size: .82rem; color: var(--text-dim); margin: .5rem 0; }
+  .modal { position: fixed; inset: 0; background: rgba(10, 15, 25, .55); z-index: 50; display: grid; place-items: center; padding: 1rem; }
+  .modal-box { width: min(480px, 100%); max-height: calc(100vh - 2rem); overflow: auto; background: var(--bg); border-radius: 14px; padding: .8rem; }
+  .modal-head { display: flex; align-items: center; gap: .5rem; margin-bottom: .6rem; font-size: .8rem; color: var(--text-dim); }
+  @media (max-width: 560px) { .modal { padding: 0; } .modal-box { border-radius: 0; height: 100vh; max-height: none; } }
 </style>
 </head>
 <body>
@@ -195,6 +210,14 @@
   </aside>
 </div>
 
+<div class="modal" id="famModal" hidden role="dialog" aria-modal="true" aria-label="Family view">
+  <div class="modal-box">
+    <div class="modal-head"><span style="flex:1">What the family sees in their app (demo)</span>
+      <button class="hbtn" id="famClose">Close</button></div>
+    <div id="famCard"></div>
+  </div>
+</div>
+<script src="/care-team-card.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 function esc(s) {
@@ -301,6 +324,25 @@ function acts(key) {
   const b = (a, label) => '<button class="act" data-key="' + esc(key) + '" data-act="' + a + '" aria-pressed="' + (cur === a) + '">' + label + '</button>';
   return '<div class="acts">' + b('accepted', 'Accept') + b('ask', 'Ask patient') + b('dismissed', 'Dismiss') + '</div>';
 }
+// What the family will see for this item: a question to answer (Ask patient)
+// or an optional plain-language note (Accept). Dismiss shares nothing.
+function fam(key) {
+  const a = detail.since_actions[key];
+  const f = detail.family;
+  if (a === 'ask') {
+    const q = f.questions.find(x => x.key === key);
+    if (!q) return '';
+    return '<div class="fam"><label>Question for the family</label>' +
+      '<input data-fam-q="' + esc(key) + '" maxlength="600" value="' + esc(q.text) + '" />' +
+      (q.answer ? '<div class="fam-ans">Family answered ' + fmtDay(q.answer.at) + ': ' + esc(q.answer.text) + '</div>'
+                : '<div class="fam-ans none">No answer yet</div>') + '</div>';
+  }
+  if (a === 'accepted') {
+    return '<div class="fam"><label>Note for the family (optional)</label>' +
+      '<input data-fam-note="' + esc(key) + '" maxlength="600" placeholder="e.g. Please stop the naproxen; it adds bleeding risk with apixaban." value="' + esc(f.notes[key] || '') + '" /></div>';
+  }
+  return '';
+}
 function spark(points) {
   const w = 140, h = 34, pts = points.filter(p => p.severity != null);
   if (!pts.length) return '';
@@ -333,14 +375,14 @@ function renderDetail() {
   for (const c of s.outside_care) {
     const k = keyOf('care', c), a = d.since_actions[k];
     rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '"><strong>' + esc(c.label) + '</strong> ' +
-      '<span class="sub">' + (c.when ? fmtDay(c.when) : '') + '</span>' + (c.note ? '<div class="sub">' + esc(c.note) + '</div>' : '') + acts(k) + '</div>');
+      '<span class="sub">' + (c.when ? fmtDay(c.when) : '') + '</span>' + (c.note ? '<div class="sub">' + esc(c.note) + '</div>' : '') + acts(k) + fam(k) + '</div>');
   }
   for (const m of s.meds) {
     const k = keyOf('med', m), a = d.since_actions[k];
     rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '">' + VERB[m.change] + ': <strong>' + esc(m.name) + '</strong>' +
       (m.outside ? '<span class="tag out">outside</span>' : '') +
       '<div class="sub">' + esc([m.dosage, m.frequency].filter(Boolean).join(', ')) + (m.who ? ' &middot; ' + esc(m.who) : '') +
-      (m.detail ? ' &middot; ' + esc(m.detail.replace(/->/g, '→')) : '') + '</div>' + acts(k) + '</div>');
+      (m.detail ? ' &middot; ' + esc(m.detail.replace(/->/g, '→')) : '') + '</div>' + acts(k) + fam(k) + '</div>');
   }
   for (const f of s.new_findings) {
     const k = keyOf('finding', f), a = d.since_actions[k];
@@ -348,13 +390,13 @@ function renderDetail() {
     rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '"><span class="dot ' + (f.severity === 'major' ? 'urgent' : f.severity === 'moderate' ? 'week' : 'visit') + '"></span>' +
       '<strong>' + esc(f.title) + '</strong><div class="sub">' + esc(f.involved.join(' + ')) +
       (f.involves_outside ? ' &middot; involves an outside medicine' : '') + '</div>' +
-      (full ? '<details class="expl"><summary>Why</summary><div>' + esc(full.explanation) + '</div></details>' : '') + acts(k) + '</div>');
+      (full ? '<details class="expl"><summary>Why</summary><div>' + esc(full.explanation) + '</div></details>' : '') + acts(k) + fam(k) + '</div>');
   }
   for (const x of s.symptoms) {
     const k = keyOf('sym', x), a = d.since_actions[k];
     const trend = x.from != null && x.to != null && x.from !== x.to ? x.from + ' → ' + x.to + '/10' : (x.to != null ? x.to + '/10' : '');
     rows.push('<div class="item' + (a && a !== 'ask' ? ' done' : '') + '"><strong>' + esc(x.name) + '</strong> ' + trend +
-      (x.new ? ' <span class="tag new">new</span>' : '') + ' <span class="sub">&middot; ' + x.reports + (x.reports === 1 ? ' report' : ' reports') + '</span>' + acts(k) + '</div>');
+      (x.new ? ' <span class="tag new">new</span>' : '') + ' <span class="sub">&middot; ' + x.reports + (x.reports === 1 ? ' report' : ' reports') + '</span>' + acts(k) + fam(k) + '</div>');
   }
   const sinceTitle = s.visit ? 'Since last review &middot; ' + fmtDay(s.visit.date) + ' (' + s.days + ' days)' : 'Last 30 days &middot; not yet reviewed';
   const ck = d.last_checkin;
@@ -377,9 +419,26 @@ function renderDetail() {
     esc(f.title) + ' <span class="sub">' + esc(f.involved.join(' + ')) + '</span></div>').join('');
 
   const agenda = d.agenda.length
-    ? d.agenda.map(a => '<div class="item">' + esc(a.text) + '</div>').join('') +
+    ? d.agenda.map(a => '<div class="item">' + esc(a.text) +
+        (a.key ? (a.answer ? '<div class="fam-ans">Family: ' + esc(a.answer) + '</div>' : '<div class="sub">Asked the family; no answer yet</div>') : '') +
+        '</div>').join('') +
       '<div class="acts"><button class="act" id="copyAgenda">Copy agenda for the visit note</button></div>'
     : '';
+
+  const ws = d.family.would_send, lu = d.family.last_update;
+  const parts = [ws.seen.length + ' reported item' + (ws.seen.length === 1 ? '' : 's') + ' marked reviewed'];
+  if (ws.decisions.length) parts.push(ws.decisions.length + ' note' + (ws.decisions.length === 1 ? '' : 's'));
+  if (ws.answered.length) parts.push(ws.answered.length + ' answer' + (ws.answered.length === 1 ? '' : 's') + ' acknowledged');
+  const open = d.family.questions.filter(q => !q.answer).length;
+  const forFamily =
+    '<div class="sub">The family sees outcomes, not this screen: no tiers, no interaction labels, nothing you dismissed. ' +
+    'Questions you mark <em>Ask patient</em> reach them now; the rest is sent when you mark reviewed.</div>' +
+    '<div class="fam"><label for="famMsg">Message to the family (optional)</label>' +
+    '<textarea id="famMsg" maxlength="1500" placeholder="e.g. Good month overall. I lowered the lisinopril because of the dizziness; staff will check his blood pressure twice a week.">' + esc(d.family.message) + '</textarea></div>' +
+    '<div class="send-sum">On review they’ll get: ' + parts.join(', ') + (ws.message ? ', and your message' : '') + '.' +
+    (open ? ' ' + open + ' question' + (open === 1 ? ' is' : 's are') + ' still waiting for an answer.' : '') +
+    (lu ? ' Last sent ' + fmtDay(lu.reviewed_on) + '.' : '') + '</div>' +
+    '<div class="acts"><button class="act" id="famPreview">See what the family sees</button></div>';
 
   $('dBody').innerHTML =
     '<div class="d-pad"><button class="hbtn d-back" id="dBack">&lsaquo; Back to list</button>' +
@@ -393,6 +452,7 @@ function renderDetail() {
     sec('Why they’re flagged', why) +
     sec(sinceTitle, ckLine + (rows.join('') || '<div class="sub">No outside care, medicine changes, new findings or symptom changes.</div>')) +
     sec('Agenda for the visit', agenda) +
+    sec('For the family', forFamily) +
     sec('Current medicines', meds) +
     sec('Symptoms over time', sparks) +
     sec('Standing findings (already known)', standing) +
@@ -446,6 +506,7 @@ $('detail').addEventListener('click', async e => {
     try { await navigator.clipboard.writeText(text); e.target.textContent = 'Copied'; } catch { e.target.textContent = 'Copy failed'; }
     return;
   }
+  if (e.target.closest('#famPreview')) { openFamily(); return; }
   const a = e.target.closest('.act[data-act]');
   if (a) {
     const next = a.getAttribute('aria-pressed') === 'true' ? null : a.dataset.act;
@@ -454,6 +515,33 @@ $('detail').addEventListener('click', async e => {
     loadPanel();
   }
 });
+// Family text saves when a field loses focus (change), not on every keystroke.
+$('detail').addEventListener('change', async e => {
+  const t = e.target, id = selected;
+  let path, body;
+  if (t.dataset.famQ) { path = '/family-text'; body = { key: t.dataset.famQ, kind: 'question', text: t.value }; }
+  else if (t.dataset.famNote) { path = '/family-text'; body = { key: t.dataset.famNote, kind: 'note', text: t.value }; }
+  else if (t.id === 'famMsg') { path = '/family-message'; body = { text: t.value }; }
+  else return;
+  detail = await api('/patients/' + id + path, { method: 'POST', body: JSON.stringify(body) });
+  if (selected === id) renderDetail();
+});
+
+async function openFamily() {
+  const id = selected;
+  const data = await api('/patients/' + id + '/family');
+  $('famModal').hidden = false;
+  CareTeamCard.mount($('famCard'), data, (key, text) =>
+    api('/patients/' + id + '/family/answer', { method: 'POST', body: JSON.stringify({ key, text }) }));
+  $('famClose').focus();
+}
+async function closeFamily() {
+  $('famModal').hidden = true;
+  if (selected) { detail = await api('/patients/' + selected); renderDetail(); }
+}
+$('famClose').addEventListener('click', closeFamily);
+$('famModal').addEventListener('click', e => { if (e.target === $('famModal')) closeFamily(); });
+
 $('resetBtn').addEventListener('click', async () => {
   if (!confirm('Put every made-up resident back to the start of the demo?')) return;
   await api('/reset', { method: 'POST' });
@@ -461,6 +549,7 @@ $('resetBtn').addEventListener('click', async () => {
 });
 document.addEventListener('keydown', e => {
   if (e.target.matches('input, select, textarea')) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (!$('famModal').hidden) { if (e.key === 'Escape') closeFamily(); return; }
   const ids = [...document.querySelectorAll('.row')].map(r => r.dataset.id);
   const i = ids.indexOf(selected);
   if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); if (ids.length) openPatient(ids[Math.min(ids.length - 1, i + 1)]); }

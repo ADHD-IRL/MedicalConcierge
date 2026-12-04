@@ -49,6 +49,56 @@ def mark_reviewed(rid: str):
     return get_panel().patient(rid)
 
 
+class FamilyTextRequest(BaseModel):
+    key: str = Field(..., min_length=3, max_length=400)
+    kind: str = Field(..., pattern="^(question|note)$")
+    text: str = Field("", max_length=600)
+
+
+class MessageRequest(BaseModel):
+    text: str = Field("", max_length=1500)
+
+
+class AnswerRequest(BaseModel):
+    key: str = Field(..., min_length=3, max_length=400)
+    text: str = Field("", max_length=1500)
+
+
+def _call(fn, *args):
+    try:
+        fn(*args)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such demo resident.")
+    except ValueError:
+        raise HTTPException(status_code=422, detail="That item isn't open for this on this resident.")
+
+
+@router.post("/patients/{rid}/family-text")
+def family_text(rid: str, body: FamilyTextRequest):
+    _call(get_panel().set_family_text, rid, body.key, body.kind, body.text)
+    return get_panel().patient(rid)
+
+
+@router.post("/patients/{rid}/family-message")
+def family_message(rid: str, body: MessageRequest):
+    _call(get_panel().set_family_message, rid, body.text)
+    return get_panel().patient(rid)
+
+
+@router.get("/patients/{rid}/family")
+def family_view(rid: str):
+    try:
+        return get_panel().family_view(rid)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such demo resident.")
+
+
+@router.post("/patients/{rid}/family/answer")
+def family_answer(rid: str, body: AnswerRequest):
+    _call(get_panel().answer, rid, body.key, body.text)
+    return get_panel().family_view(rid)
+
+
 @router.post("/reset")
 def reset():
     get_panel().reset()

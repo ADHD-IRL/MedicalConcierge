@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from app import between_visits as bv
-from app.clinician import triage
+from app.clinician import family, triage
 from app.interactions.allergy import allergy_findings
 from app.interactions.engine import evaluate
 from app.schemas import (
@@ -62,6 +62,12 @@ class Resident:
     questions: list[str] = field(default_factory=list)
     actions: dict[str, str] = field(default_factory=dict)
     reviewed_by: str | None = None
+    # What goes back to the family ("From your care team").
+    ask_text: dict[str, str] = field(default_factory=dict)     # key -> question wording
+    notes: dict[str, str] = field(default_factory=dict)        # key -> note on an accepted item
+    answers: dict[str, dict] = field(default_factory=dict)     # key -> {"text", "at"}
+    family_message: str = ""
+    care_update: dict | None = None                             # last update sent at review
 
 
 def findings_for(profile: HealthProfile, items: list[MedListItem]):
@@ -141,7 +147,10 @@ class _Builder:
         return Resident(id=uuid.uuid4().hex[:10], community=community, room=room,
                         representative=rep, profile=profile, at_visit=at_visit, items=items,
                         history=history, visit=visit, checkins=cks, symptoms=syms,
-                        questions=list(questions))
+                        questions=list(questions),
+                        care_update=(family.build_update(
+                            items={}, actions={}, notes={}, wording={}, answers={}, message="",
+                            clinician=CLINICIAN, reviewed_on=visit.date) if visit else None))
 
 
 def build_residents(now: datetime | None = None) -> list[Resident]:
@@ -313,6 +322,16 @@ def build_residents(now: datetime | None = None) -> list[Resident]:
               m("Allopurinol", "allopurinol", "100 mg", "once daily")],
         checkins=[(2, False, [], None, None, None)],
     ))
+
+    # A conversation already under way, so the family side has something in it:
+    # the clinician asked Helen's son about her tiredness, and he answered.
+    helen = next(r for r in R if r.profile.full_name == "Helen Novak")
+    helen.actions["sym:fatigue"] = "ask"
+    helen.answers["sym:fatigue"] = {
+        "text": "Worst after lunch. She has been skipping her afternoon walk and napping instead.",
+        "at": b.ago(1).isoformat()}
+    stanley = next(r for r in R if r.profile.full_name == "Stanley Kim")
+    stanley.care_update["message"] = "No changes this month. Keep the allopurinol with breakfast."
     return R
 
 
@@ -414,7 +433,8 @@ class DemoPanel:
             for sym in sorted(r.symptoms, key=lambda x: x.created_at):
                 series.setdefault(sym.label, []).append(
                     {"at": sym.created_at.isoformat(), "severity": sym.severity, "text": sym.text})
-            agenda = [{"key": k, "text": next((x["text"] for x in row["reasons"] if x["key"] == k), k)}
+            agenda = [{"key": k, "text": next((x["text"] for x in row["reasons"] if x["key"] == k), k),
+                       "answer": (r.answers.get(k) or {}).get("text")}
                       for k, a in r.actions.items() if a == "ask"]
             agenda += [{"key": None, "text": q} for q in r.questions]
             last_ck = r.checkins[0] if r.checkins else None
@@ -437,7 +457,76 @@ class DemoPanel:
                                   "label": last_ck.label if last_ck.saw_someone else None}
                                  if last_ck else None),
                 "reviewed_by": r.reviewed_by,
+                "family": self._family_draft(r, s),
             }
+
+    # --- the family side ---
+
+    def _family_draft(self, r: Resident, s: dict) -> dict:
+        items = triage.item_keys(s)
+        return {
+            "questions": family.open_questions(items, r.actions, r.ask_text, r.answers),
+            "notes": {k: r.notes.get(k, "") for k, a in r.actions.items() if a == "accepted" and k in items},
+            "message": r.family_message,
+            "would_send": family.build_update(
+                items=items, actions=r.actions, notes=r.notes, wording=r.ask_text, answers=r.answers,
+                message=r.family_message, clinician=CLINICIAN, reviewed_on=date.today().isoformat()),
+            "last_update": r.care_update,
+        }
+
+    def family_view(self, rid: str) -> dict:
+        """Exactly what the family's app would show: no tiers, no findings."""
+        now = datetime.utcnow()
+        with self._lock:
+            r = self._get(rid)
+            items = triage.item_keys(self._summary(r, now))
+            comm = COMMUNITIES[r.community]
+            return {
+                "patient": r.profile.full_name,
+                "representative": r.representative,
+                "clinician": CLINICIAN,
+                "next_visit": (now.date() + timedelta(days=comm["rounds_in_days"])).isoformat(),
+                "update": r.care_update,
+                "questions": [{k: q[k] for k in ("key", "text", "answer")}
+                              for q in family.open_questions(items, r.actions, r.ask_text, r.answers)],
+            }
+
+    def _get(self, rid: str) -> Resident:
+        r = self.residents.get(rid)
+        if r is None:
+            raise KeyError(rid)
+        return r
+
+    def _check_key(self, r: Resident, key: str, want: str) -> None:
+        items = triage.item_keys(self._summary(r, datetime.utcnow()))
+        if key not in items or r.actions.get(key) != want:
+            raise ValueError(key)
+
+    def set_family_text(self, rid: str, key: str, kind: str, text: str) -> None:
+        """kind 'question' rewords an Ask-patient item; 'note' is the family
+        note on an accepted one. Empty text goes back to the default / no note."""
+        with self._lock:
+            r = self._get(rid)
+            self._check_key(r, key, "ask" if kind == "question" else "accepted")
+            store = r.ask_text if kind == "question" else r.notes
+            if text.strip():
+                store[key] = text.strip()
+            else:
+                store.pop(key, None)
+
+    def set_family_message(self, rid: str, text: str) -> None:
+        with self._lock:
+            self._get(rid).family_message = text.strip()
+
+    def answer(self, rid: str, key: str, text: str) -> None:
+        """The family answering a question (in the demo, from the family preview)."""
+        with self._lock:
+            r = self._get(rid)
+            self._check_key(r, key, "ask")
+            if text.strip():
+                r.answers[key] = {"text": text.strip(), "at": datetime.utcnow().isoformat()}
+            else:
+                r.answers.pop(key, None)
 
     # --- clinician actions ---
 
@@ -461,8 +550,16 @@ class DemoPanel:
             if r is None:
                 raise KeyError(rid)
             now = datetime.utcnow()
+            items = triage.item_keys(self._summary(r, now))
+            r.care_update = family.build_update(
+                items=items, actions=r.actions, notes=r.notes, wording=r.ask_text, answers=r.answers,
+                message=r.family_message, clinician=by, reviewed_on=date.today().isoformat())
+            r.ask_text.clear()
+            r.notes.clear()
+            r.answers.clear()
+            r.family_message = ""
             r.at_visit = [copy.deepcopy(i) for i in r.items]
-            r.visit = Visit(date=now.date().isoformat(), clinician=by, created_at=now,
+            r.visit = Visit(date=date.today().isoformat(), clinician=by, created_at=now,
                             baseline_id="demo",
                             finding_keys=[bv.finding_key(f) for f in findings_for(r.profile, r.items)])
             r.actions.clear()

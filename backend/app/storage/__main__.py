@@ -3,6 +3,7 @@
     python -m app.storage generate-key           print a new encryption key
     python -m app.storage ensure-key [--env-file .env]
                                                  add a key to .env if none is set
+                                                 (exit 10 = a key was created)
     python -m app.storage status                 where the data is, which key, TLS
     python -m app.storage migrate --from PATH_OR_URL
                                                  copy an existing database in
@@ -22,6 +23,11 @@ from app.storage.crypto import KeyProblem, SealedValueError, generate_key
 from app.storage.db import describe_target
 
 
+# ensure-key's exit code when it created a key, so a launcher can stop and
+# make the warning be read. Not 1: nothing went wrong.
+KEY_CREATED = 10
+
+
 def _ensure_key(env_file: str) -> int:
     settings = get_settings()
     if settings.data_key.strip() or settings.data_key_file.strip():
@@ -36,10 +42,21 @@ def _ensure_key(env_file: str) -> int:
         if existing and not existing.endswith("\n"):
             handle.write("\n")
         handle.write(f"DATA_KEY={generate_key()}\n")
-    print(f"Added a new encryption key to {path}.")
-    print("Keep a copy of that file somewhere safe and separate (a password manager")
-    print("or a USB stick). Without the key, the records cannot be read back.")
-    return 0
+    line = "!" * 70
+    print(
+        f"\n{line}\n"
+        f"  A NEW ENCRYPTION KEY WAS JUST CREATED, in {path}\n"
+        "\n"
+        "  Everything you put in this app is encrypted with that key. It is\n"
+        "  the only copy. If this computer is lost, stolen or wiped, the key\n"
+        "  goes with it and NOTHING can be read back - not the records, and\n"
+        "  not any backup of them either.\n"
+        "\n"
+        "  Copy it somewhere else now: a password manager, or a USB stick\n"
+        "  you keep separately. It is the line beginning DATA_KEY=\n"
+        f"{line}\n"
+    )
+    return KEY_CREATED
 
 
 def _status() -> int:

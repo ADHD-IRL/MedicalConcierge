@@ -73,11 +73,34 @@ if not exist "backend\.env" (
 )
 
 rem --- 4b. First-run: make the key that encrypts your records ---
-rem Adds DATA_KEY to backend\.env only if there isn't one. Back that file up:
-rem without the key, the records cannot be read.
+rem ensure-key adds DATA_KEY to backend\.env only if there isn't one, and
+rem exits with 10 when it has just made one. Losing that key loses every
+rem record for good, so on the one run that creates it we stop and wait
+rem instead of letting the warning scroll past into the browser opening.
 cd backend
 "..\.venv\Scripts\python.exe" -m app.storage ensure-key --env-file .env
+set "KEYMADE=%errorlevel%"
 cd ..
+if "%KEYMADE%"=="10" (
+    echo.
+    echo  ============================================================
+    echo    READ THIS ONCE - you will not be asked again
+    echo  ============================================================
+    echo    Your records are encrypted with a key just created in
+    echo    backend\.env  - the line that starts with  DATA_KEY=
+    echo.
+    echo    That is the ONLY copy of it. If this PC is lost, stolen or
+    echo    wiped, nothing in the app can ever be read back - and that
+    echo    includes every backup of it.
+    echo.
+    echo    Copy that line into a password manager now, or onto a USB
+    echo    stick you keep somewhere separate from this PC.
+    echo  ============================================================
+    echo.
+    echo    Press any key once you have done that...
+    pause >nul
+    echo.
+)
 echo.
 
 rem --- 5. Check the setup before anything confusing can happen ---

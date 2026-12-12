@@ -8,7 +8,7 @@ from app.auth.store import AuthStore
 from app.config import get_settings
 from app.main import app
 from app.storage import db as db_module
-from app.storage.__main__ import main
+from app.storage.__main__ import KEY_CREATED, main
 from app.storage.crypto import KeyProblem, generate_key, parse_key
 from app.storage.maintenance import MigrationRefused, migrate, prepare_storage, rotate_key
 from app.storage.med_list import MedListStore
@@ -38,19 +38,28 @@ def test_generate_key_prints_a_usable_key(capsys):
     assert len(parse_key(capsys.readouterr().out.strip())) == 32
 
 
-def test_ensure_key_adds_one_only_when_missing(tmp_path, monkeypatch):
+def test_ensure_key_adds_one_only_when_missing(tmp_path, monkeypatch, capsys):
+    """Creating a key exits 10, not 0: losing it loses every record, so the
+    launcher has to be able to tell that this was the run that made one and
+    stop for it to be read. A run that changes nothing stays quiet at 0."""
     env_file = tmp_path / ".env"
     env_file.write_text("ANTHROPIC_API_KEY=sk-ant-x")
     monkeypatch.delenv("DATA_KEY", raising=False)
     get_settings.cache_clear()
     try:
-        assert main(["ensure-key", "--env-file", str(env_file)]) == 0
+        assert main(["ensure-key", "--env-file", str(env_file)]) == KEY_CREATED
         lines = env_file.read_text().splitlines()
         assert lines[0] == "ANTHROPIC_API_KEY=sk-ant-x"
         assert parse_key(lines[1].split("=", 1)[1])
 
+        said = capsys.readouterr().out
+        assert "NOTHING can be read back" in said and "DATA_KEY=" in said
+        assert str(env_file) in said          # says which file to go and copy
+        assert lines[1].split("=", 1)[1] not in said  # but never the key itself
+
         assert main(["ensure-key", "--env-file", str(env_file)]) == 0  # second run: no-op
         assert env_file.read_text().count("DATA_KEY=") == 1
+        assert "NOTHING can be read back" not in capsys.readouterr().out
     finally:
         get_settings.cache_clear()
 

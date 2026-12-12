@@ -300,7 +300,8 @@ def main(argv: list[str]) -> int:
                 print(f"Restored {path}")
             if unsupported_reason() is not None:
                 print("The record is in Postgres, so do not copy these over DB_PATH. Bring the "
-                      "restored file in with: python -m app.storage migrate <main.sqlite3>")
+                      "restored file in with: python -m app.storage migrate --from "
+                      "<main.sqlite3>")
             else:
                 print("With the app stopped, copy main.sqlite3 over the database (DB_PATH) and "
                       "the people folder next to it.")

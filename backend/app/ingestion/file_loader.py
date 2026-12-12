@@ -11,13 +11,23 @@ rejects individual images over ~5 MB and downscales anything beyond ~1568 px
 on the long side internally, so sending a 12 MP phone photo raw is both a
 "file too large" error waiting to happen and wasted upload. Oversized images
 are downscaled to VISION_MAX_DIM_PX and re-encoded as JPEG.
+
+HEIC/HEIF gets its own decode step before that. It is the iPhone camera's
+default format, so it is the most likely thing a phone user uploads, but
+neither fitz nor the vision API reads it. We decode it to JPEG here so the
+rest of the pipeline never has to know about it.
 """
 
 from __future__ import annotations
 
+import io
+
 import fitz  # PyMuPDF
 
 SUPPORTED_IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp"}
+# Decoded to JPEG before anything else touches them. iPhones shoot HEIC by
+# default, so for this app these arrive more often than JPEG does.
+HEIC_SUFFIXES = {".heic", ".heif"}
 SUPPORTED_IMAGE_MIME = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
@@ -52,11 +62,17 @@ def load_as_images(filename: str, data: bytes, dpi: int = 200) -> list[tuple[byt
     if suffix == ".pdf":
         return _rasterize_pdf(data, dpi=dpi)
 
+    if suffix in HEIC_SUFFIXES:
+        # Already capped at VISION_MAX_DIM_PX by the decoder, so _prepare_image
+        # normally passes it straight through.
+        return [_prepare_image(_heic_to_jpeg(data), ".jpg")]
+
     if suffix in SUPPORTED_IMAGE_SUFFIXES:
         return [_prepare_image(data, suffix)]
 
     raise UnsupportedFileType(
-        f"Unsupported file type '{suffix}'. Supported: pdf, jpg, jpeg, png, webp."
+        f"Unsupported file type '{suffix}'. "
+        "Supported: pdf, jpg, jpeg, png, webp, heic, heif."
     )
 
 
@@ -64,6 +80,45 @@ def _suffix(filename: str) -> str:
     lower = filename.lower()
     idx = lower.rfind(".")
     return lower[idx:] if idx != -1 else ""
+
+
+def _heic_to_jpeg(data: bytes) -> bytes:
+    """Decodes an iPhone HEIC/HEIF photo to JPEG, downscaled to the vision
+    API's limit on the way so a 12 MP original never becomes a 12 MP JPEG."""
+
+    try:
+        import pillow_heif
+        from PIL import Image
+    except ModuleNotFoundError as exc:  # pragma: no cover - deployment issue
+        raise UnsupportedFileType(
+            "This looks like an iPhone photo (HEIC), which needs the "
+            "pillow-heif package. Run `pip install -r requirements.txt`, or "
+            "set your iPhone to Settings > Camera > Formats > Most Compatible "
+            "and take the photo again."
+        ) from exc
+
+    pillow_heif.register_heif_opener()
+    try:
+        with Image.open(io.BytesIO(data)) as img:
+            img = img.convert("RGB")
+            long_px = max(img.size)
+            if long_px > VISION_MAX_DIM_PX:
+                scale = VISION_MAX_DIM_PX / long_px
+                img = img.resize(
+                    (max(1, round(img.width * scale)), max(1, round(img.height * scale))),
+                    Image.LANCZOS,
+                )
+            out = io.BytesIO()
+            img.save(out, format="JPEG", quality=JPEG_QUALITY)
+    except UnsupportedFileType:
+        raise
+    except Exception as exc:
+        raise UnsupportedFileType(
+            "This iPhone photo couldn't be read. Please try taking it again, "
+            "or send a screenshot of it instead."
+        ) from exc
+
+    return out.getvalue()
 
 
 def _prepare_image(data: bytes, suffix: str) -> tuple[bytes, str]:

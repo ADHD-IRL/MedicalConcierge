@@ -2,7 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#10151c" media="(prefers-color-scheme: dark)" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Clinician view" />
 <title>Clinician panel (demo) - Medical Concierge</title>
 <style>
   :root {
@@ -47,7 +51,14 @@
     max-width: 1500px; margin: 0 auto; }
   @media (min-width: 1000px) {
     .wrap { grid-template-columns: minmax(380px, 0.9fr) minmax(0, 1.1fr); align-items: start; }
-    .detail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; }
+    .detail {
+      position: sticky; top: 76px; overflow: auto;
+      /* dvh so the panel does not hide its own bottom behind Safari's
+         address bar; the vh line stays as the fallback. */
+      max-height: calc(100vh - 92px);
+      max-height: calc(100dvh - 92px);
+      -webkit-overflow-scrolling: touch;
+    }
   }
 
   /* --- summary + filters --- */
@@ -159,6 +170,21 @@
   .placeholder { color: var(--text-dim); padding: 2.5rem 1.2rem; text-align: center; font-size: .9rem; }
   details.expl summary { cursor: pointer; color: var(--accent); font-size: .76rem; }
   details.expl div { font-size: .8rem; color: var(--text-dim); margin-top: .2rem; }
+
+  /* --- iOS --- */
+  html { -webkit-text-size-adjust: 100%; }
+  @media (hover: none) and (pointer: coarse) {
+    input, select, textarea { font-size: 16px; }
+    button, summary { min-height: 44px; }
+    a, button, summary { -webkit-tap-highlight-color: transparent; }
+  }
+  @supports (padding: env(safe-area-inset-left)) {
+    body {
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+  }
 </style>
 </head>
 <body>

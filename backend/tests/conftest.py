@@ -9,6 +9,13 @@ import pytest
 TEST_DATA_KEY = "dGVzdC1rZXktbm90LWZvci1yZWFsLWRhdGEtMDAwMDA"
 os.environ.setdefault("DATA_KEY", TEST_DATA_KEY)
 
+# Never read backend/.env during tests: it holds the real DATA_KEY and
+# BACKUP_KEY on a machine where the app runs, and tests that clear a setting
+# from the environment would silently pick the real value up from it.
+from app.config import Settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+
 from app.auth import guard  # noqa: E402
 from app.storage import db as db_module  # noqa: E402
 from app.storage import schema as schema_module  # noqa: E402

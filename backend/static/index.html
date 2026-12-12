@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<!-- viewport-fit=cover is what makes env(safe-area-inset-*) resolve to the real
+     notch/home-indicator sizes on iPhone; without it they are all 0. -->
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#10151c" media="(prefers-color-scheme: dark)" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Concierge" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <title>Medical Concierge</title>
 <style>
   :root {
@@ -557,7 +564,9 @@
   /* --- welcome / splash --- */
   .splash-overlay {
     position: fixed; inset: 0; z-index: 100;
-    background: rgba(16, 21, 28, .55); backdrop-filter: blur(3px);
+    background: rgba(16, 21, 28, .55);
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
     display: flex; align-items: flex-start; justify-content: center;
     padding: 2rem 1rem; overflow-y: auto;
   }
@@ -1050,6 +1059,79 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
+
+  /* ---------------------------------------------------------------- iOS ---
+     Safari on iPhone needs a few things the other browsers do not. Kept in
+     one block so it is obvious what is here for the phone and why. */
+
+  /* Stops Safari inflating text in landscape. */
+  html { -webkit-text-size-adjust: 100%; }
+
+  /* The notch and the home indicator. These only do anything because of
+     viewport-fit=cover in the <head>; the bottom tab bar already allowed
+     for the home indicator but was silently getting 0 before that. */
+  @supports (padding: env(safe-area-inset-left)) {
+    header {
+      padding-top: calc(.9rem + env(safe-area-inset-top));
+      padding-left: calc(1.5rem + env(safe-area-inset-left));
+      padding-right: calc(1.5rem + env(safe-area-inset-right));
+    }
+    main {
+      padding-left: calc(1.25rem + env(safe-area-inset-left));
+      padding-right: calc(1.25rem + env(safe-area-inset-right));
+    }
+    .splash-overlay {
+      padding: calc(2rem + env(safe-area-inset-top)) 1rem
+               calc(2rem + env(safe-area-inset-bottom));
+    }
+    @media (max-width: 720px) {
+      header {
+        padding-top: calc(.6rem + env(safe-area-inset-top));
+        padding-left: calc(.9rem + env(safe-area-inset-left));
+        padding-right: calc(.9rem + env(safe-area-inset-right));
+      }
+      main {
+        padding-left: calc(.8rem + env(safe-area-inset-left));
+        padding-right: calc(.8rem + env(safe-area-inset-right));
+      }
+      .tabs {
+        padding-left: calc(.4rem + env(safe-area-inset-left));
+        padding-right: calc(.4rem + env(safe-area-inset-right));
+      }
+    }
+  }
+
+  /* Touch devices only. Safari zooms the whole page in when you focus a
+     field whose text is under 16px, and every field here was under it, so
+     tapping any of them jumped the layout and left you pinching back out.
+     Listed explicitly rather than with !important so each selector just
+     matches the specificity of the rule it is correcting. */
+  @media (hover: none) and (pointer: coarse) {
+    input, select, textarea,
+    .ml-edit input, .ml-edit select, .ml-add input, .ml-add select,
+    .ml-toolbar select, .chat-form input, .obs-form input,
+    .pf-form input, .pf-form textarea {
+      font-size: 16px;
+    }
+
+    /* A tap leaves :hover stuck on until you tap elsewhere, so a pressed
+       button would stay lifted and a used drop zone stayed highlighted. */
+    .btn:hover:not(:disabled) { transform: none; box-shadow: none; }
+    .btn.tiny:hover:not(:disabled), .btn.ghost:hover:not(:disabled) {
+      background: var(--surface);
+    }
+    .drop:hover { border-color: var(--border); background: transparent; color: var(--text-dim); }
+    .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+
+    /* Grey flash on every tap. Focus rings are untouched: see :focus-visible. */
+    a, button, summary, .btn, .chip, .stat, .drop, .tabs button {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Apple's minimum comfortable target. */
+    .btn, .chip, .tabs button, summary { min-height: 44px; }
+    .btn.tiny, .btn.mini, .btn.ghost { min-height: 36px; }
+  }
 </style>
 </head>
 <body>
@@ -1515,9 +1597,11 @@
 
     <div class="drop" id="drop">
       <span class="big">&#128228;</span>
-      <span id="dropText">Drag a file here, or click to choose<br /><small>PDF, JPG, PNG or WebP</small></span>
+      <span id="dropText">Drag a file here, or tap to choose<br /><small>PDF, or a photo from your phone</small></span>
     </div>
-    <input type="file" id="file" accept=".pdf,.jpg,.jpeg,.png,.webp" hidden />
+    <!-- image/* is what makes iOS offer the camera and the photo library;
+         .heic/.heif cover the originals the Files app hands over. -->
+    <input type="file" id="file" accept="image/*,.pdf,.heic,.heif" hidden />
 
     <button class="btn" id="uploadBtn">Read this document</button>
     <div class="status" id="status"></div>
@@ -2617,7 +2701,7 @@ $('uploadBtn').addEventListener('click', async () => {
       ? 'Done — no medicines, supplements or lab results found in that document.'
       : 'Done — added ' + bits.join(' and ') + '.';
     fileInput.value = '';
-    $('dropText').innerHTML = 'Drag a file here, or click to choose<br /><small>PDF, JPG, PNG or WebP</small>';
+    $('dropText').innerHTML = 'Drag a file here, or tap to choose<br /><small>PDF, or a photo from your phone</small>';
   } catch (e) {
     status.className = 'status err';
     status.textContent = 'Something went wrong: ' + e.message;

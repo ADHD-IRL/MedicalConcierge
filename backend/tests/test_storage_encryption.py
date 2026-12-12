@@ -23,6 +23,7 @@ from app.schemas import (
 )
 from app.storage.crypto import KeyProblem, SealedValueError, generate_key
 from app.storage.db import Database
+from app.people import MAIN_ID, PeopleStore
 from app.storage.med_list import MedListStore
 from app.storage.store import RecordStore
 from tests.dbtools import dump_text, execute
@@ -34,7 +35,10 @@ SECRETS = ["Eliquis", "apixaban", "1364430", "Mark_cardiology_2026.pdf",
            # were stored in the clear until they were wired up; the checks
            # below are what keeps that from coming back.
            "chest tightness climbing stairs", "Dr Okonjo", "cardiology follow-up",
-           "dizzy standing up since Tuesday", "penicillin", "whole-body rash"]
+           "dizzy standing up since Tuesday", "penicillin", "whole-body rash",
+           # Household names. Not "Me": two letters collide with base64 inside
+           # sealed values, so checking for it would always "find" it.
+           "Nadia Thornbury", "Ravi Thornbury"]
 
 
 @pytest.fixture
@@ -81,6 +85,7 @@ def _fill(target: str) -> None:
                                      note="dizzy standing up since Tuesday"))
     med_list.save_profile(HealthProfile(
         allergies=[Allergy(substance="penicillin", reaction="whole-body rash")]))
+    PeopleStore(target).create("Nadia Thornbury")
 
 
 def test_nothing_readable_is_stored(tmp_path):
@@ -213,6 +218,8 @@ CREATE TABLE list_history (id TEXT PRIMARY KEY, item_id TEXT NOT NULL,
 CREATE TABLE baselines (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, payload TEXT NOT NULL);
 CREATE TABLE auth_users (id TEXT PRIMARY KEY, username TEXT NOT NULL,
     password_hash TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE people (id TEXT PRIMARY KEY, name TEXT NOT NULL,
+    created_at TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0);
 """
 
 
@@ -234,6 +241,7 @@ def make_v1_file(path) -> MedListItem:
         conn.execute("INSERT INTO list_items VALUES (?, ?, ?, ?)",
                      (item.id, "active", "medicine:ing:1364430", item.model_dump_json()))
         conn.execute("INSERT INTO auth_users VALUES ('u1', 'mark', 'scrypt$x', 't', 't')")
+        conn.execute("INSERT INTO people VALUES ('main', 'Ravi Thornbury', 't', 0)")
     conn.close()
     return item
 
@@ -254,6 +262,22 @@ def test_a_plain_text_file_is_sealed_in_place_on_first_open(tmp_path):
     # The sign-in survives the upgrade untouched.
     assert execute(str(path), "SELECT username FROM auth_users") == [("mark",)]
     assert execute(str(path), "SELECT value FROM schema_meta WHERE name = 'schema_version'") == [("2",)]
+
+
+@pytest.mark.sqlite_only
+def test_a_household_name_is_sealed_by_the_upgrade_and_not_replaced(tmp_path):
+    """A name already in the database is sealed where it sits. The registry
+    seeds a "Me" row when it opens, which must not overwrite a real name."""
+    path = tmp_path / "old.sqlite3"
+    make_v1_file(path)
+    assert b"Ravi Thornbury" in path.read_bytes()
+
+    store = PeopleStore(str(path))
+
+    assert store.get(MAIN_ID).name == "Ravi Thornbury"  # not replaced by "Me"
+    (stored,) = execute(str(path), "SELECT name FROM people WHERE id = 'main'")[0]
+    assert stored.startswith("mc1.")
+    assert b"Ravi Thornbury" not in path.read_bytes()
 
 
 @pytest.mark.sqlite_only

@@ -114,6 +114,12 @@ CREATE TABLE IF NOT EXISTS care_checkins (
     created_at {TS} NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS people (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at {TS} NOT NULL,
+    sort INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS auth_users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL,
@@ -152,6 +158,7 @@ TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "symptoms": ("id", "created_at", "payload"),
     "visits": ("id", "date", "payload"),
     "care_checkins": ("id", "created_at", "payload"),
+    "people": ("id", "name", "created_at", "sort"),
     "auth_users": ("id", "username", "password_hash", "created_at", "updated_at"),
     "auth_sessions": ("token_hash", "user_id", "csrf_token", "created_at", "expires_at"),
 }
@@ -169,10 +176,15 @@ SEALED: dict[str, tuple[str, ...]] = {
     "symptoms": ("payload",),
     "visits": ("payload",),
     "care_checkins": ("payload",),
+    "people": ("name",),
 }
 
-# Health data the reset flow and copying care about (not the sign-in).
-DATA_TABLES = tuple(SEALED)
+# Health data for the "does this database already hold something" check that
+# guards a migration (not the sign-in). `people` is sealed like the rest but
+# deliberately left out here: the registry writes a "Me" row the first time it
+# is opened, so counting it would make a database that has only ever been
+# started look occupied and refuse a migration into it.
+DATA_TABLES = tuple(t for t in SEALED if t != "people")
 
 
 def schema_sql(dialect: str) -> str:

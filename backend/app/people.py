@@ -6,6 +6,10 @@ shared (or handed to a clinician) as a unit. The household's main database
 keeps the sign-in and the list of people; the first person's record is the
 main database itself, which is where everything lived before profiles.
 
+The list of people lives in the configured database like everything else,
+and each name is sealed with the data key: a household's names are the one
+thing here that identifies it.
+
 Which person a request is about comes from the `mc_person` cookie, so each
 device remembers whose record it was looking at.
 """
@@ -13,7 +17,6 @@ device remembers whose record it was looking at.
 from __future__ import annotations
 
 import re
-import sqlite3
 import uuid
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -21,21 +24,14 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import get_settings
+from app.storage.base import SealedStore
+from app.storage.db import database_target
 
 COOKIE = "mc_person"
 MAIN_ID = "main"
 _ID_RE = re.compile(r"^[a-f0-9]{12}$")
 
 current_person: ContextVar[str | None] = ContextVar("current_person", default=None)
-
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS people (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    sort INTEGER NOT NULL DEFAULT 0
-);
-"""
 
 
 @dataclass
@@ -49,22 +45,32 @@ class Person:
                 "active": self.id == active}
 
 
-class PeopleStore:
+class PeopleStore(SealedStore):
+    """The household's list of people. Always the main database: the registry
+    says who exists, so it cannot itself live in a per-person record."""
+
     def __init__(self, main_db: str | None = None) -> None:
-        self._db = main_db or get_settings().db_path
-        Path(self._db).parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self._db) as conn:
-            conn.executescript(_SCHEMA)
+        super().__init__(main_db or database_target())
+        with self._connect() as conn:
+            # The first person is the main record, which already holds
+            # whatever was there before profiles existed. This store is built
+            # on every request that needs to know who it is about, so the
+            # usual path has to stay a read; DO NOTHING covers the one moment
+            # it is not, when two workers open a new database together.
             if conn.execute("SELECT 1 FROM people WHERE id = ?", (MAIN_ID,)).fetchone() is None:
-                conn.execute("INSERT INTO people (id, name, created_at, sort) VALUES (?, ?, ?, 0)",
-                             (MAIN_ID, "Me", datetime.utcnow().isoformat()))
+                conn.execute(
+                    "INSERT INTO people (id, name, created_at, sort) VALUES (?, ?, ?, 0) "
+                    "ON CONFLICT (id) DO NOTHING",
+                    (MAIN_ID, self._seal("people", "name", MAIN_ID, "Me"),
+                     datetime.utcnow().isoformat()),
+                )
 
     def _rows(self, where: str = "", args: tuple = ()) -> list[Person]:
-        with sqlite3.connect(self._db) as conn:
+        with self._connect() as conn:
             rows = conn.execute(
                 f"SELECT id, name, created_at FROM people {where} ORDER BY sort, created_at", args
             ).fetchall()
-        return [Person(*r) for r in rows]
+        return [Person(r[0], self._open("people", "name", r[0], r[1]), r[2]) for r in rows]
 
     def list(self) -> list[Person]:
         return self._rows()
@@ -77,15 +83,17 @@ class PeopleStore:
 
     def create(self, name: str) -> Person:
         pid = uuid.uuid4().hex[:12]
-        with sqlite3.connect(self._db) as conn:
+        with self._connect() as conn:
             sort = conn.execute("SELECT COALESCE(MAX(sort), 0) + 1 FROM people").fetchone()[0]
             conn.execute("INSERT INTO people (id, name, created_at, sort) VALUES (?, ?, ?, ?)",
-                         (pid, name, datetime.utcnow().isoformat(), sort))
+                         (pid, self._seal("people", "name", pid, name),
+                          datetime.utcnow().isoformat(), sort))
         return self.get(pid)  # type: ignore[return-value]
 
     def rename(self, person_id: str, name: str) -> Person | None:
-        with sqlite3.connect(self._db) as conn:
-            conn.execute("UPDATE people SET name = ? WHERE id = ?", (name, person_id))
+        with self._connect() as conn:
+            conn.execute("UPDATE people SET name = ? WHERE id = ?",
+                         (self._seal("people", "name", person_id, name), person_id))
         return self.get(person_id)
 
 

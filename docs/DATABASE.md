@@ -96,6 +96,14 @@ docker compose exec db pg_dump -U medconcierge -Fc medconcierge > medconcierge.d
 The dump holds only sealed values, but keep it on storage you control. To
 restore you need the dump **and** the key.
 
+On Postgres this replaces the app's own backup rather than sitting beside
+it. `app/backup.py` snapshots the SQLite file, which nothing writes once
+`DATABASE_URL` is set, so with a database configured here it refuses and
+says to use `pg_dump` instead of writing one that holds the state from
+before the move. Restoring an older `.mcbak` still works: decrypt it with
+`python -m app.backup restore`, then bring the file in with `python -m
+app.storage migrate`.
+
 ## Running the tests on both databases
 
 ```bash

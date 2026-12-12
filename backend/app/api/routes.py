@@ -591,6 +591,9 @@ def backup_status():
         "configured": st.configured,
         "count": st.count,
         "last_at": st.last_at.isoformat() if st.last_at else None,
+        # Set when these backups do not apply at all, so the page can say why
+        # instead of showing "no backups yet" and leaving it at that.
+        "unsupported": st.unsupported,
     }
 
 

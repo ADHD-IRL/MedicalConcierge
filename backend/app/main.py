@@ -24,8 +24,14 @@ async def lifespan(_app: FastAPI):
     # Prints the first-run setup code to the log until the sign-in exists.
     announce_setup_if_needed()
     stop = asyncio.Event()
-    task = asyncio.create_task(backup.scheduler(stop)) if get_settings().backup_key else None
-    if task is None:
+    task = None
+    unsupported = backup.unsupported_reason()
+    if unsupported is not None:
+        # Don't send a Postgres deployment off to set up a SQLite backup.
+        logging.getLogger("medconcierge.backup").warning("Backups are OFF: %s", unsupported)
+    elif get_settings().backup_key:
+        task = asyncio.create_task(backup.scheduler(stop))
+    else:
         logging.getLogger("medconcierge.backup").warning(
             "Backups are OFF: no BACKUP_KEY. Run: python -m app.backup init")
     yield

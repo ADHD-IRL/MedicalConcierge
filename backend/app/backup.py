@@ -1,10 +1,16 @@
-"""Encrypted, automatic backups of the whole database.
+"""Encrypted, automatic backups of the whole database. SQLite only.
 
 One file, one PC: losing the disk would lose the history. While the app runs
 it takes a consistent snapshot (SQLite's online backup API, safe while in use)
 once a day, compresses it, encrypts it with AES-256-GCM, and keeps the newest
 `BACKUP_KEEP` files. The default folder is in OneDrive, so a copy leaves the
 PC - which is why it is encrypted first.
+
+With DATABASE_URL set the record is in Postgres and this does not apply: a
+snapshot of DB_PATH would be of a file nothing writes any more. Postgres is
+backed up with pg_dump, which deploy/README.md and docs/DATABASE.md cover.
+Rather than take a backup that looks fine and holds nothing, every entry
+point here refuses and says so.
 
 The key lives in backend/.env as BACKUP_KEY. Without it the backups cannot be
 read, so it must also be kept somewhere off this PC (a password manager).
@@ -38,6 +44,14 @@ from app.config import get_settings
 
 log = logging.getLogger("medconcierge.backup")
 
+ON_POSTGRES = (
+    "The record is in Postgres, and this backup copies the SQLite file. "
+    "A snapshot of DB_PATH would hold whatever was there before the move, "
+    "not the record in use. Back Postgres up with pg_dump instead - see "
+    "Backups in deploy/README.md - and keep secrets/data_key somewhere "
+    "else, because no dump can be read without it."
+)
+
 MAGIC = b"MCBAK1"   # one database, gzipped
 MAGIC2 = b"MCBAK2"  # every person's database, as a zip (family profiles)
 SUFFIX = ".mcbak"
@@ -46,6 +60,15 @@ _ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 class BackupError(RuntimeError):
     pass
+
+
+def unsupported_reason() -> str | None:
+    """Why these backups do not apply, or None when they do. Checked by every
+    entry point: the stale SQLite file that makes this dangerous is left in
+    place by the documented move to Postgres, so it usually exists."""
+    from app.storage.db import database_target, is_postgres
+
+    return ON_POSTGRES if is_postgres(database_target()) else None
 
 
 def default_dir() -> Path:
@@ -78,6 +101,8 @@ def new_key() -> str:
 
 
 def configured() -> bool:
+    if unsupported_reason() is not None:
+        return False
     try:
         _key()
         return True
@@ -138,6 +163,9 @@ def list_backups(folder: Path | None = None) -> list[Path]:
 
 def run_backup(folder: Path | None = None) -> Path:
     settings = get_settings()
+    reason = unsupported_reason()
+    if reason is not None:
+        raise BackupError(reason)
     key = _key()
     db = Path(settings.db_path)
     if not db.exists():
@@ -189,18 +217,28 @@ class Status:
     folder: str
     count: int
     last_at: datetime | None
+    unsupported: str | None = None
 
 
 def status() -> Status:
+    reason = unsupported_reason()
+    if reason is not None:
+        # Any files in the folder predate the move to Postgres. Reporting
+        # their count and date would read as "backups are current".
+        return Status(False, str(backup_dir()), 0, None, reason)
     files = list_backups()
     last = datetime.fromtimestamp(files[0].stat().st_mtime) if files else None
-    return Status(configured(), str(backup_dir()), len(files), last)
+    return Status(True if configured() else False, str(backup_dir()), len(files), last)
 
 
 async def scheduler(stop: asyncio.Event) -> None:
     """Runs inside the app: back up when the newest backup is older than the
     interval, checking hourly. Quiet when no key is configured."""
     settings = get_settings()
+    reason = unsupported_reason()
+    if reason is not None:
+        log.warning("Backups are OFF: %s", reason)
+        return
     if not configured():
         log.warning("Backups are OFF: no BACKUP_KEY. Run: python -m app.backup init")
         return
@@ -223,6 +261,10 @@ async def scheduler(stop: asyncio.Event) -> None:
 
 
 def _init() -> int:
+    reason = unsupported_reason()
+    if reason is not None:
+        print(f"Error: {reason}")
+        return 1
     text = _ENV_FILE.read_text(encoding="utf-8") if _ENV_FILE.exists() else ""
     for line in text.splitlines():
         if line.strip().startswith("BACKUP_KEY=") and line.split("=", 1)[1].strip():
@@ -247,14 +289,21 @@ def main(argv: list[str]) -> int:
             return 0
         if cmd == "status":
             st = status()
+            if st.unsupported:
+                print(f"These backups are off: {st.unsupported}")
+                return 0
             print(f"Key configured: {st.configured}\nFolder: {st.folder}\nBackups: {st.count}\n"
                   f"Newest: {st.last_at or 'none'}")
             return 0
         if cmd == "restore" and len(argv) == 4:
             for path in restore(Path(argv[2]), Path(argv[3])):
                 print(f"Restored {path}")
-            print("With the app stopped, copy main.sqlite3 over the database (DB_PATH) and the "
-                  "people folder next to it.")
+            if unsupported_reason() is not None:
+                print("The record is in Postgres, so do not copy these over DB_PATH. Bring the "
+                      "restored file in with: python -m app.storage migrate <main.sqlite3>")
+            else:
+                print("With the app stopped, copy main.sqlite3 over the database (DB_PATH) and "
+                      "the people folder next to it.")
             return 0
     except BackupError as exc:
         print(f"Error: {exc}")

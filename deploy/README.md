@@ -171,6 +171,13 @@ The dump holds only sealed values, but keep it on storage you control.
 separately and never in the same place as the dump. `docs/DATABASE.md`
 covers the key, changing it, and moving an existing record in.
 
+This is the only backup here. The app also has one of its own
+(`BACKUP_KEY`, `python -m app.backup`), which copies the SQLite file and so
+does not apply to this deployment: it refuses and points back here rather
+than writing a backup of the file left behind by the move to Postgres.
+`python -m app.backup restore` still works, for reading an old backup from
+before the move; bring that file in with `python -m app.storage migrate`.
+
 ## Updating
 
 ```bash

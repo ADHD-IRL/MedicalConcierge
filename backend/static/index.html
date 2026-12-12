@@ -1964,7 +1964,13 @@ async function loadBackupNote() {
     const el = $('backupNote');
     el.hidden = false;
     el.classList.toggle('off', !b.configured || !b.last_at);
-    if (!b.configured) { el.textContent = 'Backups off'; return; }
+    // b.unsupported is set when these backups don't apply to this setup at
+    // all (the record is in Postgres), so say why rather than just "off".
+    if (!b.configured) {
+      el.textContent = 'Backups off';
+      if (b.unsupported) el.title = b.unsupported;
+      return;
+    }
     if (!b.last_at) { el.textContent = 'No backup yet'; return; }
     const d = new Date(b.last_at), today = new Date();
     el.textContent = 'Backed up ' + (d.toDateString() === today.toDateString()

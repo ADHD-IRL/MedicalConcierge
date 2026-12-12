@@ -213,6 +213,44 @@ def test_old_single_file_backup_still_restores(backup_env):
         assert c.execute("SELECT v FROM t").fetchone()[0] == "hello"
 
 
+def test_backup_refuses_on_postgres_and_says_why(backup_env, monkeypatch):
+    """These backups snapshot the SQLite file. With the record in Postgres
+    that file is whatever was left behind by the move, so a backup of it
+    would look successful and hold nothing current. The stale file is still
+    there in the documented upgrade path, so this has to refuse."""
+    assert backup.run_backup()  # works before, on SQLite
+    monkeypatch.setenv("DATABASE_URL", "postgresql://medconcierge@db:5432/medconcierge")
+    get_settings.cache_clear()
+
+    assert backup.unsupported_reason() is not None
+    assert "pg_dump" in backup.unsupported_reason()
+
+    with pytest.raises(backup.BackupError, match="pg_dump"):
+        backup.run_backup()
+
+    # A key is set, so only the database makes this unsupported.
+    assert not backup.configured()
+    st = backup.status()
+    assert st.unsupported and "pg_dump" in st.unsupported
+    # Files from before the move must not read as current backups.
+    assert st.count == 0 and st.last_at is None
+
+
+def test_backup_status_api_reports_that_it_does_not_apply(backup_env, monkeypatch):
+    """The endpoint's own output, called directly: standing the app up would
+    make it dial the Postgres host in the URL, which is the point of the
+    test, not a server to connect to."""
+    from app.api.routes import backup_status
+
+    assert backup_status()["unsupported"] is None  # on SQLite
+    monkeypatch.setenv("DATABASE_URL", "postgresql://medconcierge@db:5432/medconcierge")
+    get_settings.cache_clear()
+
+    body = backup_status()
+    assert body["configured"] is False
+    assert body["unsupported"] and "pg_dump" in body["unsupported"]
+
+
 def test_backup_needs_key(tmp_path, monkeypatch):
     monkeypatch.setenv("BACKUP_KEY", "")
     get_settings.cache_clear()

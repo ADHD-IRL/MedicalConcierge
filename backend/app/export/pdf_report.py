@@ -21,8 +21,12 @@ from app.schemas import (
     ListHistoryEvent,
     MedListItem,
     NormalizedRecord,
+    HealthProfile,
     RecordKind,
+    SymptomReport,
 )
+
+from app.export.front_sheet import FrontSheetData, render_front_sheet
 
 _PAGE_W, _PAGE_H = fitz.paper_size("letter")
 _MARGIN = 54.0
@@ -188,10 +192,30 @@ def _finding_block(w: _Writer, finding: Finding) -> None:
     w.space(7)
 
 
+def _symptom_block(w: _Writer, symptoms: list[SymptomReport]) -> None:
+    for report in symptoms:
+        head = report.created_at.strftime("%Y-%m-%d")
+        if report.name:
+            head += f"  {report.name}"
+        if report.severity is not None:
+            head += f"  {report.severity}/10"
+        if report.onset:
+            head += f"  (started {report.onset})"
+        w.text(head, size=8.5, bold=True, color=_GRAY, gap=1)
+        if report.text:
+            w.text(f'"{report.text}"', size=9.5, indent=2, gap=1)
+        if report.panel_headline:
+            w.text(f"AI panel review headline: {report.panel_headline}",
+                   size=8.0, color=_GRAY, indent=2, gap=1)
+        w.space(5)
+
+
 def build_pdf(
     records: list[NormalizedRecord],
     findings: list[Finding] | None = None,
     labs: list[LabResult] | None = None,
+    symptoms: list[SymptomReport] | None = None,
+    front: FrontSheetData | None = None,
 ) -> bytes:
     medicines = sorted(
         (r for r in records if r.kind == RecordKind.medicine),
@@ -207,6 +231,11 @@ def build_pdf(
     major_count = sum(1 for f in findings if f.severity == FindingSeverity.major)
 
     w = _Writer()
+
+    if front is not None:
+        # Page one: the 30-second read. Everything after it is detail.
+        render_front_sheet(w, front, _MARGIN, _TEXT_W)
+        w._new_page()
 
     w.text("Medication & Supplement Summary", size=16, bold=True, gap=2)
     summary = (
@@ -230,6 +259,18 @@ def build_pdf(
         gap=4,
     )
     w.rule()
+
+    symptoms = symptoms or []
+    if symptoms:
+        w.text("SYMPTOMS THE PATIENT REPORTED", size=11.5, bold=True, gap=2)
+        w.text(
+            "In the patient's own words, newest first, as entered in the app. Not assessed "
+            "or verified by software; any panel headline is AI-generated preparation for "
+            "this conversation, not a clinical opinion.",
+            size=8.0, color=_GRAY, gap=5,
+        )
+        _symptom_block(w, symptoms)
+        w.rule()
 
     w.text("POTENTIAL INTERACTIONS & RECOMMENDATIONS", size=11.5, bold=True, gap=2)
     w.text(
@@ -485,6 +526,8 @@ def build_archive_pdf(
     history: list[ListHistoryEvent],
     findings: list[Finding],
     labs: list[LabResult] | None = None,
+    symptoms: list[SymptomReport] | None = None,
+    profile: HealthProfile | None = None,
 ) -> bytes:
     """The everything-before-reset archive: the complete medication list
     (including stopped items), current screening findings, every baseline,
@@ -509,6 +552,22 @@ def build_archive_pdf(
         size=8.5, color=_GRAY, gap=4,
     )
     w.rule()
+
+    if profile is not None:
+        w.text("HEALTH PROFILE", size=11.5, bold=True, gap=6)
+        if profile.full_name or profile.date_of_birth:
+            w.text(" - ".join(x for x in (profile.full_name, profile.date_of_birth) if x), size=9.5, gap=2)
+        allergies = ("; ".join(a.substance + (f" ({a.reaction})" if a.reaction else "")
+                               for a in profile.allergies)
+                     or ("No known allergies" if profile.no_known_allergies else "Not recorded"))
+        w.text(f"Allergies: {allergies}", size=9.5, gap=2)
+        if profile.conditions:
+            w.text("Conditions: " + "; ".join(c.name for c in profile.conditions), size=9.5, gap=2)
+        for c in profile.emergency_contacts:
+            w.text(f"Emergency contact: {c.name} {c.relationship or ''} {c.phone or ''}", size=9.5, gap=2)
+        if profile.other_info:
+            w.text(f"Also important: {profile.other_info}", size=9.5, gap=2)
+        w.rule()
 
     w.text("POTENTIAL INTERACTIONS AT TIME OF RESET", size=11.5, bold=True, gap=6)
     if findings:
@@ -543,6 +602,13 @@ def build_archive_pdf(
         _lab_block(w, labs)
     else:
         w.text("No lab results were on file.", size=9.5, color=_GRAY, gap=6)
+
+    w.rule()
+    w.text("SYMPTOMS REPORTED", size=11.5, bold=True, gap=6)
+    if symptoms:
+        _symptom_block(w, symptoms)
+    else:
+        w.text("No symptoms were recorded.", size=9.5, color=_GRAY, gap=6)
 
     w.rule()
     w.text("COMPLETE CHANGE HISTORY", size=11.5, bold=True, gap=6)

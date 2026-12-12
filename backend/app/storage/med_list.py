@@ -20,12 +20,16 @@ from pathlib import Path
 from app.schemas import (
     Baseline,
     BaselineDiff,
+    CareCheckin,
+    Visit,
     ChangedItem,
     FieldChange,
     ItemStatus,
     ListHistoryEvent,
     MedListItem,
+    HealthProfile,
     NormalizedRecord,
+    SymptomReport,
 )
 
 _SCHEMA = """
@@ -61,6 +65,25 @@ CREATE TABLE IF NOT EXISTS observations (
     created_at TEXT NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile (
+    id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS symptoms (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS visits (
+    id TEXT PRIMARY KEY,
+    date TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS care_checkins (
+    id TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    payload TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS panel_reviews (
     id TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
@@ -68,7 +91,7 @@ CREATE TABLE IF NOT EXISTS panel_reviews (
 );
 """
 
-EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "status")
+EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "prescriber", "status")
 _COMPARED_FIELDS = ("name", "dosage", "frequency", "status", "notes")
 
 
@@ -258,6 +281,10 @@ class MedListStore:
             conn.execute("DELETE FROM panel_reviews")
             conn.execute("DELETE FROM observations")
             conn.execute("DELETE FROM chat_messages")
+            conn.execute("DELETE FROM symptoms")
+            conn.execute("DELETE FROM profile")
+            conn.execute("DELETE FROM visits")
+            conn.execute("DELETE FROM care_checkins")
 
     # --- panel reviews -------------------------------------------------------
 
@@ -274,6 +301,98 @@ class MedListStore:
                 "INSERT INTO panel_reviews (id, created_at, payload) VALUES (?, ?, ?)",
                 (review.id, review.created_at.isoformat(), review.model_dump_json()),
             )
+
+    # --- health profile ------------------------------------------------------
+
+    def get_profile(self) -> HealthProfile:
+        with self._connect() as conn:
+            row = conn.execute("SELECT payload FROM profile WHERE id = 'me'").fetchone()
+        return HealthProfile.model_validate(json.loads(row[0])) if row else HealthProfile()
+
+    def save_profile(self, profile: HealthProfile) -> HealthProfile:
+        profile.updated_at = datetime.utcnow()
+        if profile.allergies:
+            profile.no_known_allergies = False  # a listed allergy wins over "none"
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO profile (id, payload) VALUES ('me', ?)",
+                (profile.model_dump_json(),),
+            )
+        return profile
+
+    # --- symptom reports -----------------------------------------------------
+
+    def add_symptom(self, report: SymptomReport) -> SymptomReport:
+        self._put_symptom(report)
+        return report
+
+    def _put_symptom(self, report: SymptomReport) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO symptoms (id, created_at, payload) VALUES (?, ?, ?)",
+                (report.id, report.created_at.isoformat(), report.model_dump_json()),
+            )
+
+    def list_symptoms(self) -> list[SymptomReport]:
+        """Newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM symptoms ORDER BY created_at DESC"
+            ).fetchall()
+        return [SymptomReport.model_validate(json.loads(r[0])) for r in rows]
+
+    def get_symptom(self, symptom_id: str) -> SymptomReport | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT payload FROM symptoms WHERE id = ?", (symptom_id,)
+            ).fetchone()
+        return SymptomReport.model_validate(json.loads(row[0])) if row else None
+
+    def set_symptom_headline(self, symptom_id: str, headline: str) -> None:
+        report = self.get_symptom(symptom_id)
+        if report is not None:
+            report.panel_headline = headline or None
+            self._put_symptom(report)
+
+    def delete_symptom(self, symptom_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM symptoms WHERE id = ?", (symptom_id,))
+        return cur.rowcount > 0
+
+    # --- visits and between-visit check-ins ----------------------------------
+
+    def add_visit(self, visit: Visit) -> Visit:
+        with self._connect() as conn:
+            conn.execute("INSERT OR REPLACE INTO visits (id, date, payload) VALUES (?, ?, ?)",
+                         (visit.id, visit.date, visit.model_dump_json()))
+        return visit
+
+    def list_visits(self) -> list[Visit]:
+        """Newest visit date first; same-day visits by when they were marked."""
+        with self._connect() as conn:
+            rows = conn.execute("SELECT payload FROM visits").fetchall()
+        visits = [Visit.model_validate(json.loads(r[0])) for r in rows]
+        visits.sort(key=lambda v: (v.date, v.created_at), reverse=True)
+        return visits
+
+    def delete_visit(self, visit_id: str) -> bool:
+        with self._connect() as conn:
+            cur = conn.execute("DELETE FROM visits WHERE id = ?", (visit_id,))
+        return cur.rowcount > 0
+
+    def add_checkin(self, checkin: CareCheckin) -> CareCheckin:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO care_checkins (id, created_at, payload) VALUES (?, ?, ?)",
+                (checkin.id, checkin.created_at.isoformat(), checkin.model_dump_json()))
+        return checkin
+
+    def list_checkins(self) -> list[CareCheckin]:
+        """Newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT payload FROM care_checkins ORDER BY created_at DESC").fetchall()
+        return [CareCheckin.model_validate(json.loads(r[0])) for r in rows]
 
     # --- conversation ---------------------------------------------------------
     #
@@ -382,50 +501,55 @@ class MedListStore:
         baseline = self.get_baseline(baseline_id)
         if baseline is None:
             raise KeyError(baseline_id)
+        return diff_against(baseline, self.list_items())
 
-        current = {i.id: i for i in self.list_items()}
-        base = {i.id: i for i in baseline.items}
 
-        # Only active newcomers count as "added"; an item that was both added
-        # and stopped since the baseline is a net no-op for comparison.
-        added = [
-            i for item_id, i in current.items()
-            if item_id not in base and i.status == ItemStatus.active
+def diff_against(baseline: Baseline, items: list[MedListItem]) -> BaselineDiff:
+    """Net change of the list since a snapshot. Pure, so the clinician demo
+    can use it on records that never touch a database."""
+    current = {i.id: i for i in items}
+    base = {i.id: i for i in baseline.items}
+
+    # Only active newcomers count as "added"; an item that was both added
+    # and stopped since the baseline is a net no-op for comparison.
+    added = [
+        i for item_id, i in current.items()
+        if item_id not in base and i.status == ItemStatus.active
+    ]
+    stopped: list[MedListItem] = []
+    changed: list[ChangedItem] = []
+    unchanged = 0
+
+    for item_id, base_item in base.items():
+        now = current.get(item_id)
+        if now is None:
+            continue  # items are never hard-deleted; defensive only
+        if now.status == ItemStatus.stopped and base_item.status == ItemStatus.active:
+            stopped.append(now)
+            continue
+        field_changes = [
+            FieldChange(
+                field=f,
+                before=_as_str(getattr(base_item, f)),
+                after=_as_str(getattr(now, f)),
+            )
+            for f in _COMPARED_FIELDS
+            if _as_str(getattr(base_item, f)) != _as_str(getattr(now, f))
         ]
-        stopped: list[MedListItem] = []
-        changed: list[ChangedItem] = []
-        unchanged = 0
+        if field_changes:
+            changed.append(ChangedItem(item=now, changes=field_changes))
+        else:
+            unchanged += 1
 
-        for item_id, base_item in base.items():
-            now = current.get(item_id)
-            if now is None:
-                continue  # items are never hard-deleted; defensive only
-            if now.status == ItemStatus.stopped and base_item.status == ItemStatus.active:
-                stopped.append(now)
-                continue
-            field_changes = [
-                FieldChange(
-                    field=f,
-                    before=_as_str(getattr(base_item, f)),
-                    after=_as_str(getattr(now, f)),
-                )
-                for f in _COMPARED_FIELDS
-                if _as_str(getattr(base_item, f)) != _as_str(getattr(now, f))
-            ]
-            if field_changes:
-                changed.append(ChangedItem(item=now, changes=field_changes))
-            else:
-                unchanged += 1
-
-        return BaselineDiff(
-            baseline_id=baseline.id,
-            baseline_name=baseline.name,
-            baseline_created_at=baseline.created_at,
-            added=added,
-            stopped=stopped,
-            changed=changed,
-            unchanged_count=unchanged,
-        )
+    return BaselineDiff(
+        baseline_id=baseline.id,
+        baseline_name=baseline.name,
+        baseline_created_at=baseline.created_at,
+        added=added,
+        stopped=stopped,
+        changed=changed,
+        unchanged_count=unchanged,
+    )
 
 
 def _as_str(value) -> str | None:

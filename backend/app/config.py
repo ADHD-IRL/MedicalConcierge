@@ -34,6 +34,13 @@ class Settings(BaseSettings):
     # Comma-separated. Changes from any other address are refused.
     trusted_origins: str = ""
 
+    # Encrypted automatic backups (app/backup.py). Empty dir = OneDrive
+    # "Medical Concierge backups" when OneDrive exists, else ./backups.
+    backup_key: str = ""
+    backup_dir: str = ""
+    backup_keep: int = 30
+    backup_interval_hours: int = 24
+
 
 @lru_cache
 def get_settings() -> Settings:

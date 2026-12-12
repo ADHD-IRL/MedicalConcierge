@@ -95,6 +95,25 @@ CREATE TABLE IF NOT EXISTS panel_reviews (
     created_at {TS} NOT NULL,
     payload TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profile (
+    id TEXT PRIMARY KEY,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS symptoms (
+    id TEXT PRIMARY KEY,
+    created_at {TS} NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS visits (
+    id TEXT PRIMARY KEY,
+    date {TS} NOT NULL,
+    payload TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS care_checkins (
+    id TEXT PRIMARY KEY,
+    created_at {TS} NOT NULL,
+    payload TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS auth_users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL,
@@ -129,6 +148,10 @@ TABLE_COLUMNS: dict[str, tuple[str, ...]] = {
     "chat_messages": ("id", "owner_id", "role", "created_at", "payload"),
     "observations": ("id", "status", "created_at", "payload"),
     "panel_reviews": ("id", "created_at", "payload"),
+    "profile": ("id", "payload"),
+    "symptoms": ("id", "created_at", "payload"),
+    "visits": ("id", "date", "payload"),
+    "care_checkins": ("id", "created_at", "payload"),
     "auth_users": ("id", "username", "password_hash", "created_at", "updated_at"),
     "auth_sessions": ("token_hash", "user_id", "csrf_token", "created_at", "expires_at"),
 }
@@ -142,6 +165,10 @@ SEALED: dict[str, tuple[str, ...]] = {
     "chat_messages": ("payload",),
     "observations": ("payload",),
     "panel_reviews": ("payload",),
+    "profile": ("payload",),
+    "symptoms": ("payload",),
+    "visits": ("payload",),
+    "care_checkins": ("payload",),
 }
 
 # Health data the reset flow and copying care about (not the sign-in).

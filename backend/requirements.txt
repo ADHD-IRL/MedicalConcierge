@@ -9,3 +9,5 @@ python-multipart>=0.0.9
 cryptography>=42
 psycopg[binary]>=3.2
 psycopg-pool>=3.2
+# Decodes iPhone HEIC/HEIF photos; pulls in Pillow.
+pillow-heif>=0.16

@@ -1,6 +1,7 @@
 import hashlib
 import os
 
+import httpx
 import pytest
 
 # Every test runs with encryption on, as the app does. A fixed test key;
@@ -77,3 +78,37 @@ def _database_backend(request):
         with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
             for schema in created:
                 conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+@pytest.fixture(autouse=True)
+def _no_live_network(request, monkeypatch):
+    """Keeps the suite off the real internet.
+
+    Twelve tests across test_assistant, test_labs_and_loop and test_panel stub
+    the Anthropic client but not the RxNorm one, so ingesting a document in
+    those tests made a live call to rxnav.nlm.nih.gov: 15 per run. They passed
+    either way, because RxNormClient catches httpx.HTTPError and degrades to an
+    unnormalized record, which is why nobody noticed. But it made the suite
+    depend on an NLM service being up and quick, which is not something CI
+    should rest on.
+
+    Raising ConnectError here is the same thing the client already sees when
+    the network is unavailable, so those tests take the path they were already
+    taking whenever rxnav was unreachable. Anything that genuinely needs the
+    network can ask for it with @pytest.mark.live_network, and tests that stub
+    httpx themselves still override this, since they do it in the test body.
+    """
+
+    if "live_network" in request.keywords:
+        yield
+        return
+
+    def _blocked(*args, **kwargs):
+        raise httpx.ConnectError("live network is blocked in tests; stub this call")
+
+    async def _blocked_async(*args, **kwargs):
+        raise httpx.ConnectError("live network is blocked in tests; stub this call")
+
+    monkeypatch.setattr(httpx, "get", _blocked)
+    monkeypatch.setattr(httpx.AsyncClient, "get", _blocked_async)
+    yield

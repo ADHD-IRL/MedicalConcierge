@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import csv
 import io
+import datetime as _dt
 import json
 from datetime import date, datetime
 
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field
 
 from app.agents.common import make_rxnorm_client, process_document
 from app.config import get_settings
+from app.export.front_sheet import FrontSheetData, build_card_pdf
 from app.export.pdf_report import build_archive_pdf, build_panel_pdf, build_pdf
 from app.interactions.engine import evaluate
 from app.ingestion.file_loader import UnsupportedFileType
@@ -26,23 +28,84 @@ from app.panel import observations as panel_observations
 from app.panel.llm import PanelUnavailable
 from app.panel.registry import load_registry
 from app.panel.schemas import ObservationStatus
-from app.schemas import IngestResponse, MedListItem, RecordKind, SourceType
+from app import between_visits, people
+from app.interactions.allergy import allergy_findings
+from app.schemas import (
+    CareCheckin,
+    HealthProfile,
+    OutsideCareKind,
+    Visit,
+    IngestResponse,
+    MedListItem,
+    RecordKind,
+    SourceType,
+    SymptomReport,
+)
 from app.storage.med_list import EDITABLE_FIELDS, MedListStore, item_to_record
 from app.storage.store import RecordStore
-from app.storage.db import database_target
+from app.storage.db import database_target, is_postgres
 
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 30_000_000  # sanity cap; images are downscaled after this gate
 
 
+def _store_target() -> str:
+    """Where this request's records live.
+
+    The main record uses the configured target: the Postgres URL if one is
+    set, otherwise the main SQLite file. Another person uses their own
+    SQLite file.
+
+    Per-person records arrived after this Postgres support was written, and
+    are still SQLite-only. Falling through to the configured target would
+    write a second person's records into the main person's database, so that
+    combination is refused here instead of quietly mixing two people's health
+    records together.
+    """
+    target = database_target()
+    person_id = people.active_id()
+    if person_id == people.MAIN_ID:
+        return target
+    if is_postgres(target):
+        raise HTTPException(
+            status_code=501,
+            detail=(
+                "Records for a second person are not supported on Postgres yet. "
+                "Each person is kept in their own SQLite database."
+            ),
+        )
+    return people.db_path_for(person_id)
+
+
 def get_store() -> RecordStore:
-    return RecordStore(database_target())
+    return RecordStore(_store_target())
 
 
 def get_list_store() -> MedListStore:
-    return MedListStore(database_target())
+    return MedListStore(_store_target())
 
+
+def _findings(records=None):
+    """Interaction screen plus the allergy cross-check, allergy matches first."""
+    records = _screening_records() if records is None else records
+    return allergy_findings(get_list_store().get_profile(), records) + evaluate(records)
+
+
+def _records_as_items(records) -> list[MedListItem]:
+    """Before a curated list exists, show raw records in item form."""
+    return [
+        MedListItem(
+            kind=r.kind,
+            name=r.extracted.name_as_written,
+            canonical_name=r.normalization.canonical_name,
+            ingredient_name=r.normalization.ingredient_name,
+            dosage=r.extracted.dosage,
+            frequency=r.extracted.frequency,
+            source_record_id=r.id,
+        )
+        for r in records
+    ]
 
 def _screening_records():
     """Findings and the doctor PDF run off the curated list when it has
@@ -157,7 +220,7 @@ def list_labs():
 
 @router.get("/findings")
 def list_findings():
-    findings = evaluate(_screening_records())
+    findings = _findings()
     return {"findings": [f.model_dump(mode="json") for f in findings]}
 
 
@@ -224,7 +287,7 @@ def _record_for_assistant():
         "labs": store.list_labs(),
         "history": list_store.history(),
         "observations": list_store.list_observations(),
-        "findings": evaluate(_screening_records()),
+        "findings": _findings(),
         "review": list_store.latest_panel_review(),
     }
 
@@ -387,6 +450,9 @@ def dismiss_observation(observation_id: str):
 
 class PanelRequest(BaseModel):
     note: str = Field("", max_length=4000)
+    # A symptom already saved from the log: the run attaches its headline to
+    # that entry instead of saving the note as a new one.
+    symptom_id: str | None = None
 
 
 @router.post("/panel")
@@ -410,10 +476,16 @@ async def run_panel(request: PanelRequest):
     store = get_store()
     items = list_store.list_items()
     records = store.list_all()  # real extraction confidence, for the record auditor
-    findings = evaluate(_screening_records())
+    findings = _findings()
     labs = store.list_labs()
     prior = list_store.list_observations()
     answered = panel_observations.answered(prior)
+
+    # What the person described goes into their record for the clinician
+    # summary before the run starts, so it is kept even if the run fails.
+    symptom = list_store.get_symptom(request.symptom_id) if request.symptom_id else None
+    if symptom is None and request.note.strip():
+        symptom = list_store.add_symptom(SymptomReport(text=request.note.strip()))
 
     async def stream():
         queue: asyncio.Queue = asyncio.Queue()
@@ -430,6 +502,8 @@ async def run_panel(request: PanelRequest):
                     # can go and answer, which is what makes the next run
                     # converge rather than repeat.
                     list_store.save_observations(panel_observations.derive(review, prior))
+                    if symptom is not None:
+                        list_store.set_symptom_headline(symptom.id, review.headline)
                 await queue.put({"type": "review", "review": review.model_dump(mode="json")})
             except PanelUnavailable as exc:
                 await queue.put({"type": "error", "message": str(exc)})
@@ -454,6 +528,121 @@ async def run_panel(request: PanelRequest):
     )
 
 
+# --- family profiles -----------------------------------------------------------
+
+
+class PersonRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=60)
+
+
+def _people_payload():
+    store = people.PeopleStore()
+    active = people.active_id()
+    return {"people": [p.as_dict(active) for p in store.list()], "active": active}
+
+
+@router.get("/people")
+def list_people():
+    return _people_payload()
+
+
+@router.post("/people")
+def add_person(body: PersonRequest, response: Response):
+    person = people.PeopleStore().create(body.name.strip())
+    _select(response, person.id)
+    people.current_person.set(person.id)
+    return _people_payload()
+
+
+@router.patch("/people/{person_id}")
+def rename_person(person_id: str, body: PersonRequest):
+    store = people.PeopleStore()
+    if store.get(person_id) is None:
+        raise HTTPException(status_code=404, detail="No such person.")
+    store.rename(person_id, body.name.strip())
+    return _people_payload()
+
+
+@router.post("/people/{person_id}/select")
+def select_person(person_id: str, response: Response):
+    if people.PeopleStore().get(person_id) is None:
+        raise HTTPException(status_code=404, detail="No such person.")
+    _select(response, person_id)
+    people.current_person.set(person_id)
+    return _people_payload()
+
+
+def _select(response: Response, person_id: str) -> None:
+    # Per device: which person this browser is looking at. Not a secret - the
+    # sign-in cookie is what grants access - but kept same-site like it.
+    response.set_cookie(people.COOKIE, person_id, max_age=400 * 24 * 3600,
+                        samesite="strict", httponly=False, path="/")
+
+
+# --- backups ------------------------------------------------------------------
+
+
+@router.get("/backup/status")
+def backup_status():
+    from app import backup
+
+    st = backup.status()
+    return {
+        "configured": st.configured,
+        "count": st.count,
+        "last_at": st.last_at.isoformat() if st.last_at else None,
+    }
+
+
+# --- health profile -------------------------------------------------------------
+
+
+@router.get("/profile")
+def get_profile():
+    profile = get_list_store().get_profile()
+    return {"profile": profile.model_dump(mode="json"), "allergy_status": profile.allergy_status}
+
+
+@router.put("/profile")
+def put_profile(body: HealthProfile):
+    profile = get_list_store().save_profile(body)
+    return {"profile": profile.model_dump(mode="json"), "allergy_status": profile.allergy_status}
+
+
+# --- symptom reports -----------------------------------------------------------
+
+
+class SymptomRequest(BaseModel):
+    text: str = Field("", max_length=4000)
+    name: str | None = Field(None, max_length=80)
+    severity: int | None = Field(None, ge=0, le=10)
+    onset: str | None = Field(None, max_length=40)
+
+
+@router.get("/symptoms")
+def list_symptoms():
+    return {"symptoms": [s.model_dump(mode="json") for s in get_list_store().list_symptoms()]}
+
+
+@router.post("/symptoms")
+def add_symptom(body: SymptomRequest):
+    """Save a symptom to the record without running the panel."""
+    text = body.text.strip()
+    name = (body.name or "").strip() or None
+    if not text and not name:
+        raise HTTPException(status_code=422, detail="Describe the symptom first.")
+    report = get_list_store().add_symptom(SymptomReport(
+        text=text, name=name, severity=body.severity, onset=(body.onset or "").strip() or None))
+    return {"symptom": report.model_dump(mode="json")}
+
+
+@router.delete("/symptoms/{symptom_id}")
+def delete_symptom(symptom_id: str):
+    if not get_list_store().delete_symptom(symptom_id):
+        raise HTTPException(status_code=404, detail="No such symptom.")
+    return {"deleted": symptom_id}
+
+
 # --- curated medication/supplement list --------------------------------------
 
 
@@ -463,6 +652,7 @@ class NewItemRequest(BaseModel):
     dosage: str | None = None
     frequency: str | None = None
     notes: str | None = None
+    prescriber: str | None = Field(None, max_length=160)
 
 
 class ItemUpdateRequest(BaseModel):
@@ -470,6 +660,7 @@ class ItemUpdateRequest(BaseModel):
     dosage: str | None = None
     frequency: str | None = None
     notes: str | None = None
+    prescriber: str | None = Field(None, max_length=160)
     status: str | None = Field(None, pattern="^(active|stopped)$")
 
 
@@ -480,8 +671,23 @@ class NewBaselineRequest(BaseModel):
 @router.get("/list")
 def get_med_list():
     store = get_list_store()
+    items = store.list_items()
+    by_id = {r.id: r for r in get_store().list_all()}
+    profile = store.get_profile()
+    usual = between_visits.usual_prescriber(profile, items, by_id)
+    prescribers, outside = {}, {}
+    for i in items:
+        who = between_visits.prescriber_of(i, by_id)
+        if who:
+            prescribers[i.id] = who
+        reason = between_visits.outside_reason(i, by_id, profile, usual)
+        if reason:
+            outside[i.id] = reason
     return {
-        "items": [i.model_dump(mode="json") for i in store.list_items()],
+        "items": [i.model_dump(mode="json") for i in items],
+        "prescribers": prescribers,
+        "outside": outside,
+        "usual_prescriber": usual,
         "baselines": [
             {"id": b.id, "name": b.name, "created_at": b.created_at.isoformat(),
              "item_count": len(b.items)}
@@ -510,6 +716,7 @@ async def add_list_item(body: NewItemRequest):
         dosage=body.dosage,
         frequency=body.frequency,
         notes=body.notes,
+        prescriber=(body.prescriber or "").strip() or None,
     )
     get_list_store().add_item(item)
     return item.model_dump(mode="json")
@@ -547,6 +754,102 @@ def compare_baseline(baseline_id: str):
     return diff.model_dump(mode="json")
 
 
+# --- visits and the between-visit check-in ------------------------------------
+
+
+def since_last_visit_summary() -> dict:
+    list_store = get_list_store()
+    records = get_store().list_all()
+    screening = _screening_records()
+    visits = list_store.list_visits()
+    diff = None
+    if visits and visits[0].baseline_id:
+        try:
+            diff = list_store.compare_to_baseline(visits[0].baseline_id)
+        except KeyError:
+            diff = None
+    return between_visits.build_summary(
+        profile=list_store.get_profile(),
+        items=list_store.list_items(),
+        records=records,
+        history=list_store.history(),
+        visits=visits,
+        baseline_diff=diff,
+        checkins=list_store.list_checkins(),
+        findings=_findings(screening),
+        symptoms=list_store.list_symptoms(),
+    )
+
+
+class VisitRequest(BaseModel):
+    date: _dt.date | None = None
+    clinician: str | None = Field(None, max_length=160)
+    note: str | None = Field(None, max_length=600)
+
+
+class CheckinRequest(BaseModel):
+    saw_someone: bool
+    kinds: list[OutsideCareKind] = Field(default_factory=list, max_length=4)
+    when: str | None = Field(None, max_length=40)
+    where: str | None = Field(None, max_length=160)
+    note: str | None = Field(None, max_length=600)
+
+
+@router.get("/since-visit")
+def since_visit():
+    return since_last_visit_summary()
+
+
+@router.get("/visits")
+def list_visits():
+    return {"visits": [v.model_dump(mode="json") for v in get_list_store().list_visits()]}
+
+
+@router.post("/visits")
+def add_visit(body: VisitRequest):
+    """Marks a visit with the person's own clinician and snapshots the list
+    and the current findings, so the next summary shows only what is new."""
+    when = body.date or date.today()
+    if when > date.today():
+        raise HTTPException(status_code=422, detail="A visit can't be in the future.")
+    list_store = get_list_store()
+    clinician = (body.clinician or "").strip() or list_store.get_profile().primary_clinician
+    label = f"Visit with {clinician} on {when.isoformat()}" if clinician else f"Visit on {when.isoformat()}"
+    baseline = list_store.create_baseline(label[:120])
+    visit = list_store.add_visit(Visit(
+        date=when.isoformat(), clinician=clinician, note=(body.note or "").strip() or None,
+        baseline_id=baseline.id,
+        finding_keys=[between_visits.finding_key(f) for f in _findings()],
+    ))
+    return {"visit": visit.model_dump(mode="json")}
+
+
+@router.delete("/visits/{visit_id}")
+def delete_visit(visit_id: str):
+    if not get_list_store().delete_visit(visit_id):
+        raise HTTPException(status_code=404, detail="No such visit.")
+    return {"deleted": visit_id}
+
+
+@router.get("/checkins")
+def list_checkins():
+    return {"checkins": [c.model_dump(mode="json") for c in get_list_store().list_checkins()]}
+
+
+@router.post("/checkins")
+def add_checkin(body: CheckinRequest):
+    if not body.saw_someone and (body.kinds or body.where):
+        raise HTTPException(status_code=422, detail="A 'no' answer has no details.")
+    checkin = get_list_store().add_checkin(CareCheckin(
+        saw_someone=body.saw_someone,
+        kinds=list(dict.fromkeys(body.kinds)) if body.saw_someone else [],
+        when=(body.when or "").strip() or None,
+        where=(body.where or "").strip() or None,
+        note=(body.note or "").strip() or None,
+    ))
+    return {"checkin": checkin.model_dump(mode="json")}
+
+
 @router.post("/reset")
 def reset_all():
     """Start over: builds the full-archive PDF from EVERYTHING stored, and
@@ -561,8 +864,10 @@ def reset_all():
         items=list_store.list_items(),
         baselines=list_store.list_baselines(),
         history=list_store.history(),
-        findings=evaluate(_screening_records()),
+        findings=_findings(),
         labs=store.list_labs(),
+        symptoms=list_store.list_symptoms(),
+        profile=list_store.get_profile(),
     )
 
     store.clear_all()
@@ -588,16 +893,49 @@ def export_records(format: str = "json"):
             "med_list": [i.model_dump(mode="json") for i in list_store.list_items()],
             "baselines": [b.model_dump(mode="json") for b in list_store.list_baselines()],
             "history": [e.model_dump(mode="json") for e in list_store.history()],
+            "symptoms": [x.model_dump(mode="json") for x in list_store.list_symptoms()],
+            "profile": list_store.get_profile().model_dump(mode="json"),
+            "visits": [v.model_dump(mode="json") for v in list_store.list_visits()],
+            "care_checkins": [c.model_dump(mode="json") for c in list_store.list_checkins()],
         }
 
     if format == "pdf":
+        list_store = get_list_store()
         screening = _screening_records()
-        pdf_bytes = build_pdf(screening, findings=evaluate(screening), labs=get_store().list_labs())
+        findings = _findings(screening)
+        symptoms = list_store.list_symptoms()
+        front = FrontSheetData(
+            profile=list_store.get_profile(),
+            items=list_store.list_items() or _records_as_items(screening),
+            records=records,
+            history=list_store.history(),
+            findings=findings,
+            symptoms=symptoms,
+            open_questions=[o.text for o in list_store.list_observations()
+                            if o.status == ObservationStatus.open],
+            since=since_last_visit_summary(),
+        )
+        pdf_bytes = build_pdf(
+            screening, findings=findings, labs=store.list_labs(),
+            symptoms=symptoms, front=front,
+        )
         filename = f"medication_summary_{date.today().isoformat()}.pdf"
         return Response(
             content=pdf_bytes,
             media_type="application/pdf",
             headers={"Content-Disposition": f"attachment; filename={filename}"},
+        )
+
+    if format == "card":
+        list_store = get_list_store()
+        pdf_bytes = build_card_pdf(
+            list_store.get_profile(),
+            list_store.list_items() or _records_as_items(_screening_records()),
+        )
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=emergency_card.pdf"},
         )
 
     if format == "csv":

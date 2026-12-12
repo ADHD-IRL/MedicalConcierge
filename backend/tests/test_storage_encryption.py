@@ -8,13 +8,18 @@ import pytest
 
 from app.config import get_settings
 from app.schemas import (
+    Allergy,
+    CareCheckin,
     ExtractedItem,
+    HealthProfile,
     LabResult,
     MedListItem,
     NormalizedRecord,
     RecordKind,
     RxNormMatch,
     SourceType,
+    SymptomReport,
+    Visit,
 )
 from app.storage.crypto import KeyProblem, SealedValueError, generate_key
 from app.storage.db import Database
@@ -23,7 +28,13 @@ from app.storage.store import RecordStore
 from tests.dbtools import dump_text, execute
 
 SECRETS = ["Eliquis", "apixaban", "1364430", "Mark_cardiology_2026.pdf",
-           "Hemoglobin A1c", "2026-09-14", "keep this between us"]
+           "Hemoglobin A1c", "2026-09-14", "keep this between us",
+           # The symptom report, the visit, the between-visit check-in and the
+           # health profile. These arrived after the sealing was written and
+           # were stored in the clear until they were wired up; the checks
+           # below are what keeps that from coming back.
+           "chest tightness climbing stairs", "Dr Okonjo", "cardiology follow-up",
+           "dizzy standing up since Tuesday", "penicillin", "whole-body rash"]
 
 
 @pytest.fixture
@@ -63,6 +74,13 @@ def _fill(target: str) -> None:
     med_list.sync_from_records([_record()])
     item = med_list.list_items()[0]
     med_list.update_item(item.id, {"notes": "keep this between us"})
+    med_list.add_symptom(SymptomReport(text="chest tightness climbing stairs"))
+    med_list.add_visit(Visit(date="2026-11-30", clinician="Dr Okonjo",
+                             note="cardiology follow-up"))
+    med_list.add_checkin(CareCheckin(saw_someone=True,
+                                     note="dizzy standing up since Tuesday"))
+    med_list.save_profile(HealthProfile(
+        allergies=[Allergy(substance="penicillin", reaction="whole-body rash")]))
 
 
 def test_nothing_readable_is_stored(tmp_path):

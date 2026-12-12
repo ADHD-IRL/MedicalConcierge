@@ -3,6 +3,12 @@
 # The suite needs no secrets: it stubs the Anthropic client and monkeypatches
 # the RxNorm HTTP calls, so a fresh checkout with an empty environment passes.
 # If a test ever starts needing a real key, that is the bug, not this file.
+#
+# Two jobs, because the app runs on two databases and they are not the same
+# code path. `pytest` covers SQLite; `pytest-postgres` runs the same tests
+# against a real Postgres. Statements SQLite accepts and Postgres does not
+# (INSERT OR REPLACE, for one) fail every write on Postgres while the SQLite
+# run stays green, so the second job is the only thing that catches them.
 name: tests
 
 on:
@@ -44,4 +50,68 @@ jobs:
 
       - name: Run tests
         working-directory: backend
+        run: python -m pytest -q
+
+  pytest-postgres:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        # The version docker-compose.yml deploys.
+        image: postgres:17
+        env:
+          POSTGRES_USER: medconcierge
+          POSTGRES_DB: medconcierge_test
+          # No password: this database is created for one job, listens only
+          # inside it, and is thrown away after. Keeps a password-shaped
+          # string out of the repository.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          # One version is enough here: this job is about the SQL dialect,
+          # not the interpreter, and 3.11 is what backend/Dockerfile ships.
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements-dev.txt
+
+      - name: Install dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Wait for Postgres to accept connections
+        # The service health check gates the job, but a container reporting
+        # healthy and a server ready to authenticate are not quite the same
+        # moment. Failing here says "the database never came up" instead of
+        # surfacing as a confusing wall of connection errors from pytest.
+        run: |
+          for i in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U medconcierge -d medconcierge_test; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Postgres did not become ready within 60s" >&2
+          exit 1
+
+      - name: Run tests against Postgres
+        working-directory: backend
+        env:
+          # tests/conftest.py gives each test its own schema in this database
+          # and drops it afterwards. The shipped compose file refuses
+          # unencrypted connections; this throwaway service allows them, which
+          # the TLS test tolerates unless TEST_EXPECT_TLS is set.
+          TEST_DATABASE_URL: postgresql://medconcierge@127.0.0.1:5432/medconcierge_test
         run: python -m pytest -q

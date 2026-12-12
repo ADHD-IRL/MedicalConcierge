@@ -1,0 +1,47 @@
+# Runs the whole test suite twice: against Postgres (set up exactly like the
+# real one: TLS on, unencrypted connections refused) and against SQLite.
+#
+#   docker compose -f docker-compose.test.yml run --rm tests
+#   docker compose -f docker-compose.test.yml down -v
+#
+# Uses its own throwaway database and a test-only password; it never
+# touches the real data or ./secrets.
+services:
+  test-db:
+    image: postgres:17
+    entrypoint: ["/bin/sh", "/usr/local/bin/mc-db-entrypoint.sh"]
+    environment:
+      POSTGRES_USER: medconcierge
+      POSTGRES_DB: medconcierge_test
+      POSTGRES_PASSWORD: test-only-password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - ./deploy/postgres/entrypoint.sh:/usr/local/bin/mc-db-entrypoint.sh:ro
+      - ./deploy/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U medconcierge -d medconcierge_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  tests:
+    image: python:3.11-slim
+    depends_on:
+      test-db:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./backend:/app
+    environment:
+      TEST_DATABASE_URL: postgresql://medconcierge:test-only-password@test-db:5432/medconcierge_test?sslmode=require
+      TEST_EXPECT_TLS: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    command:
+      - sh
+      - -c
+      - >-
+        pip install --quiet --disable-pip-version-check --root-user-action=ignore -r requirements-dev.txt
+        && echo '--- on Postgres (TLS) ---' && python -m pytest -q -p no:cacheprovider
+        && echo '--- on SQLite ---' && TEST_DATABASE_URL= python -m pytest -q -p no:cacheprovider

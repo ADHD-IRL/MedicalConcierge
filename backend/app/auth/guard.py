@@ -37,6 +37,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.auth.store import AuthStore, Session
 from app.config import get_settings
+from app.storage.db import database_target
 
 SESSION_COOKIE = "mc_session"
 CSRF_COOKIE = "mc_csrf"
@@ -57,7 +58,7 @@ _LOOPBACK_NAMES = frozenset({"localhost", "127.0.0.1", "::1"})
 
 
 def get_auth_store() -> AuthStore:
-    return AuthStore(get_settings().db_path)
+    return AuthStore(database_target())
 
 
 # --- request helpers ------------------------------------------------------------

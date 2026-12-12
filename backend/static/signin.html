@@ -61,6 +61,15 @@
   }
   button:disabled { opacity: .6; cursor: default; }
   button.ghost { background: var(--surface-2); color: var(--text); margin-top: .6rem; }
+  /* The one thing on this page that cannot be undone later: lose the data
+     key and every record is gone for good. Stated at the moment the record
+     is created, not left to the setup guide. */
+  .keywarn {
+    background: var(--bad-soft); border-left: 3px solid var(--bad); border-radius: 9px;
+    padding: .7rem .85rem; margin: 0 0 1rem; font-size: .82rem; color: var(--text);
+  }
+  .keywarn strong { display: block; color: var(--bad); margin-bottom: .25rem; font-size: .85rem; }
+  .keywarn code { background: var(--surface-2); padding: .05rem .3rem; border-radius: 4px; }
   .error {
     display: none; background: var(--bad-soft); color: var(--bad); border-radius: 9px;
     padding: .6rem .8rem; font-size: .85rem; margin-bottom: 1rem;
@@ -112,6 +121,14 @@
       <p class="hint">Because you're setting this up from another device, enter the code printed in
         the app's log: in the black launcher window, or run <code>docker compose logs app</code>
         on the computer running it.</p>
+    </div>
+    <div class="keywarn">
+      <strong>Back up your encryption key first</strong>
+      Everything you put in here is encrypted with a key kept on the computer running
+      the app &mdash; the <code>DATA_KEY</code> line in <code>backend/.env</code>, or
+      <code>secrets/data_key</code> with Docker. It is the only copy. If that computer
+      is lost, stolen or wiped, nothing here can be read again, and no backup will help.
+      Copy it somewhere separate now, such as a password manager.
     </div>
     <button type="submit">Create sign-in</button>
   </form>

@@ -176,6 +176,13 @@ def main() -> int:
     import os
 
     os.environ["DB_PATH"] = str(Path(tempfile.mkdtemp()) / "smoke.sqlite3")
+    # ...even when DATABASE_URL points at the real Postgres, and with a key of
+    # its own so it never needs (or touches) the real one.
+    from app.storage.crypto import generate_key
+
+    os.environ["DATABASE_URL"] = ""
+    os.environ["DATA_KEY"] = generate_key()
+    os.environ["DATA_KEY_FILE"] = ""
     get_settings.cache_clear()
 
     return asyncio.run(_main(args.panel))

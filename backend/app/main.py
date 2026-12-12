@@ -13,15 +13,25 @@ from app.people import PersonContext
 from app.auth.guard import AuthGuard, announce_setup_if_needed
 from app.auth.routes import router as auth_router
 from app.clinician.routes import router as clinician_router
+from app.storage.maintenance import prepare_storage
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    # Opens the database and checks the encryption key; a problem with either
+    # stops startup with one plain sentence rather than failing every request.
+    prepare_storage()
     # Prints the first-run setup code to the log until the sign-in exists.
     announce_setup_if_needed()
     stop = asyncio.Event()
-    task = asyncio.create_task(backup.scheduler(stop)) if get_settings().backup_key else None
-    if task is None:
+    task = None
+    unsupported = backup.unsupported_reason()
+    if unsupported is not None:
+        # Don't send a Postgres deployment off to set up a SQLite backup.
+        logging.getLogger("medconcierge.backup").warning("Backups are OFF: %s", unsupported)
+    elif get_settings().backup_key:
+        task = asyncio.create_task(backup.scheduler(stop))
+    else:
         logging.getLogger("medconcierge.backup").warning(
             "Backups are OFF: no BACKUP_KEY. Run: python -m app.backup init")
     yield

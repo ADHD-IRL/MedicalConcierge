@@ -1,12 +1,60 @@
 services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    # Makes a TLS certificate on first start, then runs Postgres with
+    # unencrypted network connections refused (deploy/postgres/).
+    entrypoint: ["/bin/sh", "/usr/local/bin/mc-db-entrypoint.sh"]
+    environment:
+      POSTGRES_USER: medconcierge
+      POSTGRES_DB: medconcierge
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      POSTGRES_INITDB_ARGS: --data-checksums
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets:
+      - db_password
+    volumes:
+      - medconcierge-db:/var/lib/postgresql/data
+      - ./deploy/postgres/entrypoint.sh:/usr/local/bin/mc-db-entrypoint.sh:ro
+      - ./deploy/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+    # No ports: only the app, on the internal network, can reach it.
+    healthcheck:
+      # Over TCP, so it only passes once the real server (not the first-run
+      # setup server, which listens on no port) is up.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U medconcierge -d medconcierge"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+    networks:
+      - internal
+
   app:
     build:
       context: ./backend
     restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     env_file:
       - ./backend/.env
     environment:
+      # Postgres over TLS; the password and the encryption key come from
+      # ./secrets (python3 deploy/make-secrets.py), never from this file.
+      DATABASE_URL: postgresql://medconcierge@db:5432/medconcierge?sslmode=require
+      DATABASE_PASSWORD_FILE: /run/secrets/db_password
+      DATA_KEY_FILE: /run/secrets/data_key
+      # The old SQLite file, kept only so `python -m app.storage migrate
+      # --from /data/medconcierge.sqlite3` can copy it in. Not used otherwise.
       DB_PATH: /data/medconcierge.sqlite3
+      # Requests arrive through the proxy, so use the address it forwards as
+      # the visitor's. Without this, five wrong passwords from any device
+      # pause sign-in for every device. Safe because only the proxy can
+      # reach the app (no published ports; the internal network only).
+      FORWARDED_ALLOW_IPS: "*"
+    secrets:
+      - db_password
+      - data_key
     volumes:
       - medconcierge-data:/data
     expose:
@@ -118,8 +166,15 @@ services:
 networks:
   internal:
 
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  data_key:
+    file: ./secrets/data_key
+
 volumes:
   medconcierge-data:
+  medconcierge-db:
   caddy-data:
   caddy-config:
   tailscale-state:

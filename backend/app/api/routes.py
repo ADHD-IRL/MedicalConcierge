@@ -43,18 +43,47 @@ from app.schemas import (
 )
 from app.storage.med_list import EDITABLE_FIELDS, MedListStore, item_to_record
 from app.storage.store import RecordStore
+from app.storage.db import database_target, is_postgres
 
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 30_000_000  # sanity cap; images are downscaled after this gate
 
 
+def _store_target() -> str:
+    """Where this request's records live.
+
+    The main record uses the configured target: the Postgres URL if one is
+    set, otherwise the main SQLite file. Another person uses their own
+    SQLite file.
+
+    Per-person records arrived after this Postgres support was written, and
+    are still SQLite-only. Falling through to the configured target would
+    write a second person's records into the main person's database, so that
+    combination is refused here instead of quietly mixing two people's health
+    records together.
+    """
+    target = database_target()
+    person_id = people.active_id()
+    if person_id == people.MAIN_ID:
+        return target
+    if is_postgres(target):
+        raise HTTPException(
+            status_code=501,
+            detail=(
+                "Records for a second person are not supported on Postgres yet. "
+                "Each person is kept in their own SQLite database."
+            ),
+        )
+    return people.db_path_for(person_id)
+
+
 def get_store() -> RecordStore:
-    return RecordStore(people.current_db_path())
+    return RecordStore(_store_target())
 
 
 def get_list_store() -> MedListStore:
-    return MedListStore(people.current_db_path())
+    return MedListStore(_store_target())
 
 
 def _findings(records=None):
@@ -77,7 +106,6 @@ def _records_as_items(records) -> list[MedListItem]:
         )
         for r in records
     ]
-
 
 def _screening_records():
     """Findings and the doctor PDF run off the curated list when it has
@@ -563,6 +591,9 @@ def backup_status():
         "configured": st.configured,
         "count": st.count,
         "last_at": st.last_at.isoformat() if st.last_at else None,
+        # Set when these backups do not apply at all, so the page can say why
+        # instead of showing "no backups yet" and leaving it at that.
+        "unsupported": st.unsupported,
     }
 
 

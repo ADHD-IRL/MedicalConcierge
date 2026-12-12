@@ -1,31 +1,94 @@
 # Reverse proxy for the single-user Medical Concierge app.
 #
-# This is meant for LAN / Tailscale-only access (see docs/ARCHITECTURE.md
-# section 7) -- there is no public domain, so Caddy issues its own internal
-# self-signed CA cert rather than requesting one from Let's Encrypt.
+# Two ways to run it, picked in the top-level .env (see deploy/README.md):
 #
-# On first run, trust the internal CA root cert on any device you'll use to
-# access this (browser will otherwise warn on every visit):
-#   docker compose exec proxy cat /data/caddy/pki/authorities/local/root.crt
-# Import that into your OS/browser trust store. Alternatively, put Caddy
-# behind `tailscale serve` instead, which handles TLS for you without a
-# custom CA -- see deploy/README.md.
-
-:80 {
-	redir https://{host}{uri} permanent
+#   tailnet (default)  Caddy shares the Tailscale container's network, so the
+#                      app is reachable only from devices on your tailnet.
+#                      Certificates come from Tailscale for your MagicDNS
+#                      name (MC_DOMAIN=<host>.<tailnet>.ts.net), so browsers
+#                      trust them with no extra setup.
+#   lan                Caddy publishes 443 on one host address and signs its
+#                      own certificate (MC_TLS=internal). You trust Caddy's
+#                      root certificate once on each device.
+#
+# MC_DOMAIN is required: it is the exact name you type in the browser, and
+# Caddy needs it to know which certificate to serve. (The old ":443" block
+# had no name, so Caddy could not make a certificate and every HTTPS
+# connection failed.)
+{
+	# No admin API. With Tailscale in userspace mode, tailnet connections
+	# arrive on localhost, which would otherwise reach the admin port.
+	# Apply Caddyfile changes with: docker compose restart proxy
+	admin off
 }
 
-:443 {
-	tls internal
-
-	encode gzip
-
-	reverse_proxy app:8000
-
-	header {
-		X-Content-Type-Options nosniff
-		X-Frame-Options DENY
-		Referrer-Policy no-referrer
-		Strict-Transport-Security "max-age=31536000"
+(tls_tailscale) {
+	tls {
+		get_certificate tailscale
 	}
+}
+
+(tls_internal) {
+	tls internal
+}
+
+{$MC_DOMAIN} {
+	import tls_{$MC_TLS:tailscale}
+
+	# Uploads are capped at 30 MB by the app; leave room for form overhead.
+	request_body {
+		max_size 32MB
+	}
+
+	# Compress pages and JSON only. The panel and assistant stream their
+	# progress as text/event-stream, which must pass through unbuffered.
+	encode {
+		zstd
+		gzip
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/plain*
+			header Content-Type application/json*
+			header Content-Type application/javascript*
+		}
+	}
+
+	# Security headers. "defer" applies them after the app answers, so they
+	# replace the app's own copies rather than sitting beside them.
+	header {
+		defer
+		-Server
+		-Via
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Cross-Origin-Opener-Policy "same-origin"
+		Cross-Origin-Resource-Policy "same-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
+		X-Robots-Tag "noindex, nofollow"
+		# Health records should never sit in a browser or proxy cache.
+		Cache-Control "no-store"
+	}
+
+	# The app's pages use inline scripts and styles, so 'unsafe-inline' is
+	# needed for now; everything else is locked to this site. Moving the
+	# scripts into files would allow dropping it (see deploy/README.md).
+	@app not path /docs /docs/* /redoc /redoc/*
+	header @app {
+		defer
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	# The API docs pages (sign-in required) load their viewer from jsDelivr.
+	@apidocs path /docs /docs/* /redoc /redoc/*
+	header @apidocs {
+		defer
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+	}
+
+	# Caddy passes the browser's Host through unchanged and sets
+	# X-Forwarded-Proto: https, which the app's sign-in checks rely on.
+	reverse_proxy app:8000
 }

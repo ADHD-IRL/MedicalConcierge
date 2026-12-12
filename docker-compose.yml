@@ -20,15 +20,94 @@ services:
     networks:
       - internal
 
+  # --- Private access over Tailscale (profile "tailnet", the default) -------
+  # Joins your tailnet as its own device. Nothing is published on the host,
+  # so the app is reachable only from your tailnet devices. See deploy/README.md.
+  tailscale:
+    image: tailscale/tailscale:v1.104.7
+    profiles: ["tailnet"]
+    restart: unless-stopped
+    hostname: ${TS_HOSTNAME:-homebox}
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ${TS_HOSTNAME:-homebox}
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SOCKET: /var/run/tailscale/tailscaled.sock
+      TS_USERSPACE: ${TS_USERSPACE:-false}
+      TS_ACCEPT_DNS: "false"
+      TS_EXTRA_ARGS: ${TS_EXTRA_ARGS:-}
+      # Healthy once this device has its tailnet address. Listens on
+      # loopback inside the container only.
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: 127.0.0.1:9002
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9002/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    volumes:
+      - tailscale-state:/var/lib/tailscale
+      - tailscale-sock:/var/run/tailscale
+    # Kernel networking. On a host without /dev/net/tun (some NAS boxes),
+    # remove these two entries and set TS_USERSPACE=true in .env.
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+    networks:
+      - internal
+
   proxy:
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine
+    profiles: ["tailnet"]
+    restart: unless-stopped
+    # Listen inside the Tailscale container's network: on the tailnet, and
+    # nowhere on the host or the internet.
+    network_mode: service:tailscale
+    # Start once Tailscale is up, and restart along with it: a container that
+    # borrows another's network loses it when that container restarts.
+    depends_on:
+      tailscale:
+        condition: service_healthy
+        restart: true
+      app:
+        condition: service_healthy
+    # Runs Caddy and restarts it if it ever loses that borrowed network.
+    entrypoint: ["/bin/sh", "/etc/caddy/proxy-run.sh"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://app:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    environment:
+      MC_DOMAIN: ${MC_DOMAIN:-}
+      MC_TLS: tailscale
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/proxy-run.sh:/etc/caddy/proxy-run.sh:ro
+      - caddy-data:/data
+      - caddy-config:/config
+      # Caddy asks Tailscale for the certificate through this socket.
+      - tailscale-sock:/var/run/tailscale
+
+  # --- Without Tailscale (profile "lan") --------------------------------------
+  # Publishes HTTPS on MC_LAN_BIND only (127.0.0.1 unless you set it), with a
+  # certificate Caddy signs itself. Never set MC_LAN_BIND to a public address.
+  proxy-lan:
+    image: caddy:2.11-alpine
+    profiles: ["lan"]
     restart: unless-stopped
     depends_on:
       app:
         condition: service_healthy
     ports:
-      - "443:443"
-      - "80:80"
+      - "${MC_LAN_BIND:-127.0.0.1}:443:443"
+      - "${MC_LAN_BIND:-127.0.0.1}:80:80"
+    environment:
+      MC_DOMAIN: ${MC_DOMAIN:-localhost}
+      MC_TLS: internal
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -43,3 +122,5 @@ volumes:
   medconcierge-data:
   caddy-data:
   caddy-config:
+  tailscale-state:
+  tailscale-sock:

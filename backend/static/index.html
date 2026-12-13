@@ -454,6 +454,17 @@
   .panel-tier {
     font-size: .76rem; font-weight: 650; color: var(--accent); margin: .7rem 0 .3rem;
   }
+  .ml-add-card { padding: 0; }
+  details.ml-add-box { border-radius: inherit; }
+  details.ml-add-box > summary {
+    list-style: none; cursor: pointer; display: flex; align-items: center; gap: .5rem;
+    padding: .65rem .9rem; font-weight: 650; font-size: .9rem; min-height: 44px; box-sizing: border-box;
+  }
+  details.ml-add-box > summary::-webkit-details-marker { display: none; }
+  .ml-add-plus { color: var(--accent, #60a5fa); font-size: 1.15rem; line-height: 1; }
+  details.ml-add-box > .ml-add { margin: 0; padding: 0 .9rem .9rem; }
+  details.ml-add-box > .status { padding: 0 .9rem; }
+  details.ml-add-box > .status:not(:empty) { padding-bottom: .8rem; }
   details.panel-discussion {
     margin-top: 1.2rem; border: 1px solid var(--border); border-radius: 10px;
     padding: .2rem .9rem .6rem;
@@ -1425,6 +1436,31 @@
 <!-- ===================== MEDS ===================== -->
 <div class="tab-pane" data-pane="meds" hidden>
 
+  <!-- First on the tab so adding is never a scroll away; closed by default
+       so it stays one line. Anything that sends you to the name box opens it
+       (see the data-go handler). -->
+  <section class="card ml-add-card">
+    <details class="ml-add-box" id="addBox">
+      <summary>
+        <span class="ml-add-plus" aria-hidden="true">+</span> Add a medicine or supplement
+        <span class="chev" aria-hidden="true">&#8250;</span>
+      </summary>
+      <div class="ml-add">
+        <select id="addKind">
+          <option value="medicine">Medicine</option>
+          <option value="supplement">Supplement</option>
+        </select>
+        <input id="addName" placeholder="Name (e.g. Metformin)" list="addNameList" autocomplete="off" />
+        <datalist id="addNameList"></datalist>
+        <input id="addDose" placeholder="Dose (e.g. 500 mg)" />
+        <input id="addFreq" placeholder="How often" />
+        <input id="addBy" placeholder="Prescribed by (optional)" maxlength="160" />
+        <button class="btn mini" id="addBtn">Add</button>
+      </div>
+      <div class="status" id="addStatus"></div>
+    </details>
+  </section>
+
   <section class="card" id="profileCard">
     <h2>About you <span class="badge b-kind" id="pfBadge" hidden></span></h2>
     <p class="panel-intro">Allergies, conditions and who to call. Printed at the top of the PDF for
@@ -1451,25 +1487,13 @@
 
     <p class="summary-sub" style="margin:0 0 .7rem">Tap a medicine to edit it, stop it, or see its history.</p>
     <div id="mlList"></div>
+    <div class="status" id="mlStatus"></div>
     <div class="empty" id="mlEmpty">
       <span class="big">&#128221;</span>
-      Your list builds itself as you add documents &mdash; or add an item by hand below,
+      Your list builds itself as you add documents &mdash; or add one with &ldquo;Add a medicine or supplement&rdquo; at the top,
       or paste a whole list on the Documents tab.
     </div>
 
-    <div class="ml-add">
-      <select id="addKind">
-        <option value="medicine">Medicine</option>
-        <option value="supplement">Supplement</option>
-      </select>
-      <input id="addName" placeholder="Name (e.g. Metformin)" list="addNameList" autocomplete="off" />
-      <datalist id="addNameList"></datalist>
-      <input id="addDose" placeholder="Dose (e.g. 500 mg)" />
-      <input id="addFreq" placeholder="How often" />
-      <input id="addBy" placeholder="Prescribed by (optional)" maxlength="160" />
-      <button class="btn mini" id="addBtn">Add</button>
-    </div>
-    <div class="status" id="mlStatus"></div>
   </section>
 
 </div>
@@ -3034,6 +3058,8 @@ document.addEventListener('click', (e) => {
   const pane = el && el.closest('.tab-pane');
   showTab(pane ? pane.dataset.pane : 'today');
   if (!el) return;
+  const closed = el.closest('details:not([open])');
+  if (closed) closed.open = true;
   if (el.matches('textarea, input')) {
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.focus({ preventScroll: true });
@@ -3380,9 +3406,9 @@ async function fillHistory(id) {
 
 $('addBtn').addEventListener('click', async () => {
   const name = $('addName').value.trim();
-  if (!name) { $('mlStatus').textContent = 'Enter a name first.'; return; }
+  if (!name) { $('addStatus').textContent = 'Enter a name first.'; return; }
   $('addBtn').disabled = true;
-  $('mlStatus').textContent = 'Adding and matching against RxNorm…';
+  $('addStatus').textContent = 'Adding and matching against RxNorm…';
   try {
     const res = await fetch('/api/list/items', {
       method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -3394,10 +3420,10 @@ $('addBtn').addEventListener('click', async () => {
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
     $('addName').value = ''; $('addDose').value = ''; $('addFreq').value = ''; $('addBy').value = '';
-    $('mlStatus').textContent = 'Added.';
+    $('addStatus').textContent = 'Added.';
     await loadMedList(); loadFindings();
   } catch (e) {
-    $('mlStatus').textContent = 'Error: ' + e.message;
+    $('addStatus').textContent = 'Error: ' + e.message;
   } finally { $('addBtn').disabled = false; }
 });
 
@@ -3421,9 +3447,9 @@ $('addName').addEventListener('input', () => {
         '<option value="' + esc(n) + '"' + (data.spelling ? ' label="Did you mean ' + esc(n) + '?"' : '') + '></option>'
       ).join('');
       if (data.spelling && data.names && data.names.length) {
-        $('mlStatus').textContent = 'No exact match. Did you mean ' + data.names.slice(0, 3).join(', ') + '?';
-      } else if ($('mlStatus').textContent.startsWith('No exact match')) {
-        $('mlStatus').textContent = '';
+        $('addStatus').textContent = 'No exact match. Did you mean ' + data.names.slice(0, 3).join(', ') + '?';
+      } else if ($('addStatus').textContent.startsWith('No exact match')) {
+        $('addStatus').textContent = '';
       }
     } catch {}
   }, 200);

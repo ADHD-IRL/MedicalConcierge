@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from app.config import get_settings
 from app.ingestion.file_loader import load_as_images
-from app.ingestion.multimodal_extractor import extract_records
+from app.ingestion.multimodal_extractor import extract_from_text, extract_records
 from app.normalization import supplement_terms
 from app.normalization.rxnorm_client import RxNormClient
 from app.schemas import ExtractedItem, LabResult, NormalizedRecord, RecordKind, RxNormMatch
@@ -43,8 +43,22 @@ async def process_document(filename: str, data: bytes) -> DocumentResult:
 
     settings = get_settings()
     images = load_as_images(filename, data, dpi=settings.pdf_render_dpi)
-    extracted = extract_records(images)
+    return await _normalize(extract_records(images), filename)
 
+
+# What a pasted or dictated list is filed under, where a document would show
+# its file name.
+TYPED_LIST_SOURCE = "Typed or pasted list"
+
+
+async def process_text(text: str) -> DocumentResult:
+    """A list the person pasted or dictated: the same pipeline from the
+    extraction step on."""
+    return await _normalize(extract_from_text(text), TYPED_LIST_SOURCE)
+
+
+async def _normalize(extracted, filename: str) -> DocumentResult:
+    settings = get_settings()
     for lab in extracted.labs:
         lab.source_filename = filename
         lab.needs_review = (

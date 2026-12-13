@@ -12,13 +12,14 @@ from fastapi import APIRouter, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from app.agents.common import make_rxnorm_client, process_document
+from app.agents.common import TYPED_LIST_SOURCE, make_rxnorm_client, process_document, process_text
 from app.config import get_settings
 from app.export.front_sheet import FrontSheetData, build_card_pdf
 from app.export.pdf_report import build_archive_pdf, build_panel_pdf, build_pdf
 from app.interactions.engine import evaluate
 from app.ingestion.file_loader import UnsupportedFileType
-from app.ingestion.multimodal_extractor import ExtractionTruncated
+from app.ingestion.multimodal_extractor import MAX_TEXT_CHARS, ExtractionTruncated
+from app.normalization import suggest as name_suggest
 from app.normalization import supplement_terms
 from app.assistant import engine as assistant_engine
 from app.assistant.schemas import AssistantTurn, Role
@@ -129,9 +130,17 @@ async def _run_ingest(file: UploadFile):
             f"{MAX_UPLOAD_BYTES // 1_000_000} MB. A photo or a smaller PDF works best.",
         )
     try:
-        result = await process_document(file.filename, data)
+        result = await _read_safely(process_document(file.filename, data))
     except UnsupportedFileType as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return _save_ingested(file.filename, result)
+
+
+async def _read_safely(work):
+    """Runs one extraction and turns the reading service's failures into
+    messages a person can act on."""
+    try:
+        return await work
     except ExtractionTruncated as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except anthropic.RequestTooLargeError as exc:
@@ -147,13 +156,35 @@ async def _run_ingest(file: UploadFile):
             f"{getattr(exc, 'message', str(exc))[:300]}",
         ) from exc
 
+
+def _save_ingested(filename: str, result) -> IngestResponse:
     store = get_store()
     store.save_all(result.records)
     store.save_labs(result.labs)
     get_list_store().sync_from_records(result.records)
-    return IngestResponse(
-        filename=file.filename, records=result.records, labs=result.labs
-    )
+    return IngestResponse(filename=filename, records=result.records, labs=result.labs)
+
+
+class TextIngest(BaseModel):
+    text: str = Field(..., max_length=MAX_TEXT_CHARS)
+
+
+@router.post("/ingest/text", response_model=IngestResponse)
+async def ingest_text(body: TextIngest):
+    """A medicine list the person pasted (from a patient portal, a pharmacy
+    message) or dictated with the phone keyboard's microphone. Read by the
+    same extraction and RxNorm matching as an uploaded document."""
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Paste or say a list first.")
+    result = await _read_safely(process_text(text))
+    return _save_ingested(TYPED_LIST_SOURCE, result)
+
+
+@router.get("/drugs/suggest")
+async def drug_suggest(q: str = ""):
+    """Name suggestions for the "Add a medicine" box."""
+    return await name_suggest.suggest(get_settings().rxnorm_base_url, q[:80])
 
 
 @router.get("/preflight")

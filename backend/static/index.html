@@ -925,6 +925,11 @@
     border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text);
   }
   .pf-form textarea { min-height: 54px; resize: vertical; }
+  #pasteText {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: .9rem; padding: .6rem .7rem;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text);
+    resize: vertical; margin-bottom: .7rem;
+  }
   .pf-row { display: grid; gap: .4rem; grid-template-columns: 1fr 1fr auto; margin-bottom: .4rem; }
   .pf-row.three { grid-template-columns: 1.2fr 1fr 1fr auto; }
   @media (max-width: 700px) { .pf-row, .pf-row.three { grid-template-columns: 1fr 1fr; } .pf-row .pf-x { grid-column: 2; justify-self: end; } }
@@ -1112,7 +1117,7 @@
     input, select, textarea,
     .ml-edit input, .ml-edit select, .ml-add input, .ml-add select,
     .ml-toolbar select, .chat-form input, .obs-form input,
-    .pf-form input, .pf-form textarea {
+    .pf-form input, .pf-form textarea, #pasteText {
       font-size: 16px;
     }
 
@@ -1448,7 +1453,8 @@
     <div id="mlList"></div>
     <div class="empty" id="mlEmpty">
       <span class="big">&#128221;</span>
-      Your list builds itself as you add documents &mdash; or add an item by hand below.
+      Your list builds itself as you add documents &mdash; or add an item by hand below,
+      or paste a whole list on the Documents tab.
     </div>
 
     <div class="ml-add">
@@ -1456,7 +1462,8 @@
         <option value="medicine">Medicine</option>
         <option value="supplement">Supplement</option>
       </select>
-      <input id="addName" placeholder="Name (e.g. Metformin)" />
+      <input id="addName" placeholder="Name (e.g. Metformin)" list="addNameList" autocomplete="off" />
+      <datalist id="addNameList"></datalist>
       <input id="addDose" placeholder="Dose (e.g. 500 mg)" />
       <input id="addFreq" placeholder="How often" />
       <input id="addBy" placeholder="Prescribed by (optional)" maxlength="160" />
@@ -1607,6 +1614,19 @@
 
     <button class="btn" id="uploadBtn">Read this document</button>
     <div class="status" id="status"></div>
+  </section>
+
+  <section class="card" id="pasteCard">
+    <h2>Paste or say your list</h2>
+    <p style="font-size:.84rem; color:var(--text-dim); margin:0 0 .8rem;">
+      Copy the medication list from your patient portal or a pharmacy message and paste it here.
+      On a phone you can also tap the microphone on the keyboard and say it, e.g.
+      &ldquo;metformin 500 twice a day, vitamin D every morning&rdquo;.
+    </p>
+    <textarea id="pasteText" rows="5" maxlength="20000"
+      placeholder="One medicine or supplement per line, with the dose and how often if you know it"></textarea>
+    <button class="btn" id="pasteBtn">Read this list</button>
+    <div class="status" id="pasteStatus"></div>
   </section>
 
   <section class="card">
@@ -2718,6 +2738,38 @@ $('uploadBtn').addEventListener('click', async () => {
   }
 });
 
+$('pasteBtn').addEventListener('click', async () => {
+  const status = $('pasteStatus');
+  const text = $('pasteText').value.trim();
+  if (!text) { status.className = 'status'; status.textContent = 'Paste or say a list first.'; return; }
+  $('pasteBtn').disabled = true;
+  status.className = 'status';
+  status.innerHTML = '<span class="spin"></span>Reading your list&hellip; this takes a few seconds.';
+  try {
+    const res = await fetch('/api/ingest/text', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text}),
+    });
+    if (!res.ok) {
+      let msg = res.statusText;
+      try { const d = (await res.json()).detail; msg = typeof d === 'string' ? d : msg; } catch {}
+      throw new Error(msg);
+    }
+    const data = await res.json();
+    records = data.records.concat(records);
+    render(); loadFindings(); loadMedList(); loadLabs();
+    const n = data.records.length;
+    status.textContent = n === 0
+      ? 'Done, but no medicines or supplements were found in that text.'
+      : 'Done. Added ' + n + ' item' + (n > 1 ? 's' : '') + ' to your list; check them on the Meds tab.';
+    if (n) $('pasteText').value = '';
+  } catch (e) {
+    status.className = 'status err';
+    status.textContent = 'Something went wrong: ' + e.message;
+  } finally {
+    $('pasteBtn').disabled = false;
+  }
+});
+
 // --- filters ---
 document.querySelectorAll('.chip').forEach(chip => chip.addEventListener('click', () => {
   filter = chip.dataset.filter;
@@ -3347,6 +3399,34 @@ $('addBtn').addEventListener('click', async () => {
   } catch (e) {
     $('mlStatus').textContent = 'Error: ' + e.message;
   } finally { $('addBtn').disabled = false; }
+});
+
+// Name suggestions: matched against RxNorm's drug-name list on this
+// computer; only a likely misspelling is sent to RxNorm for "did you mean".
+let suggestTimer = null, suggestSeq = 0;
+// Fetch the name list in the background the first time the box is used,
+// so the first suggestion doesn't wait for the download.
+$('addName').addEventListener('focus', () => { fetch('/api/drugs/suggest?q='); }, {once: true});
+$('addName').addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  const q = $('addName').value.trim();
+  if (q.length < 2) { $('addNameList').innerHTML = ''; return; }
+  suggestTimer = setTimeout(async () => {
+    const seq = ++suggestSeq;
+    try {
+      const res = await fetch('/api/drugs/suggest?q=' + encodeURIComponent(q));
+      if (!res.ok || seq !== suggestSeq) return;
+      const data = await res.json();
+      $('addNameList').innerHTML = (data.names || []).map(n =>
+        '<option value="' + esc(n) + '"' + (data.spelling ? ' label="Did you mean ' + esc(n) + '?"' : '') + '></option>'
+      ).join('');
+      if (data.spelling && data.names && data.names.length) {
+        $('mlStatus').textContent = 'No exact match. Did you mean ' + data.names.slice(0, 3).join(', ') + '?';
+      } else if ($('mlStatus').textContent.startsWith('No exact match')) {
+        $('mlStatus').textContent = '';
+      }
+    } catch {}
+  }, 200);
 });
 
 $('newBaselineBtn').addEventListener('click', async () => {

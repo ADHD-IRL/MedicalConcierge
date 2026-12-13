@@ -856,7 +856,7 @@
     .person-btn { max-width: 112px; }
   }
 
-  /* --- timeline tab --- */
+  /* --- symptoms tab (symptoms and medicine changes on one time axis) --- */
   .sev { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: .25rem; }
   .sev button {
     all: unset; box-sizing: border-box; cursor: pointer; text-align: center; font-weight: 700;
@@ -1267,7 +1267,7 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="Sections">
   <button role="tab" data-tab="today" aria-selected="true"><span class="tab-ico" aria-hidden="true">&#9737;</span><span>Today</span><span class="tab-dot" id="todayDot"></span></button>
   <button role="tab" data-tab="meds" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#9776;</span><span>Meds</span></button>
-  <button role="tab" data-tab="timeline" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128200;</span><span>Timeline</span></button>
+  <button role="tab" data-tab="symptoms" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128200;</span><span>Symptoms</span></button>
   <button role="tab" data-tab="ask" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128172;</span><span>Ask</span></button>
   <button role="tab" data-tab="docs" aria-selected="false"><span class="tab-ico" aria-hidden="true">&#128196;</span><span>Documents</span></button>
 </nav>
@@ -1467,8 +1467,8 @@
 
 </div>
 
-<!-- ===================== TIMELINE ===================== -->
-<div class="tab-pane" data-pane="timeline" hidden>
+<!-- ===================== SYMPTOMS ===================== -->
+<div class="tab-pane" data-pane="symptoms" hidden>
 
   <section class="card" id="logCard">
     <h2>Log a symptom</h2>
@@ -1558,7 +1558,7 @@
     <label class="symptom-label" for="panelNote">Anything the panel should know <span style="font-weight:500; color:var(--text-dim)">(optional)</span></label>
     <textarea id="panelNote" maxlength="4000"
       placeholder="What have you noticed, and since when? e.g. &quot;exhausted since the new prescription in March&quot; or &quot;bruising more easily lately&quot;."></textarea>
-    <p class="symptom-saved-note">Saved to your symptom log (Timeline tab) and printed in the PDF for your doctor.</p>
+    <p class="symptom-saved-note">Saved to your symptom log (Symptoms tab) and printed in the PDF for your doctor.</p>
     <div class="panel-btns">
       <button class="btn" id="panelBtn">Convene the panel</button>
       <button class="btn ghost" data-go="symName">Log a symptom with a rating</button>
@@ -3172,15 +3172,16 @@ $('visitForm').addEventListener('submit', async (e) => {
 });
 
 // --- tabs ---
-const TABS = ['today', 'meds', 'timeline', 'ask', 'docs'];
+const TABS = ['today', 'meds', 'symptoms', 'ask', 'docs'];
 function showTab(name, { keepScroll = false } = {}) {
+  if (name === 'timeline') name = 'symptoms';  // the tab's old name, for saved links
   if (!TABS.includes(name)) name = 'today';
   document.querySelectorAll('.tab-pane').forEach(p => { p.hidden = p.dataset.pane !== name; });
   document.querySelectorAll('#tabs [data-tab]').forEach(b =>
     b.setAttribute('aria-selected', String(b.dataset.tab === name)));
   if (location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
   if (!keepScroll) window.scrollTo(0, 0);
-  if (name === 'timeline' && typeof renderTimeline === 'function') setTimeout(renderTimeline, 0);
+  if (name === 'symptoms' && typeof renderTimeline === 'function') setTimeout(renderTimeline, 0);
 }
 document.querySelectorAll('#tabs [data-tab]').forEach(b =>
   b.addEventListener('click', () => showTab(b.dataset.tab)));

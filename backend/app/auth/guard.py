@@ -210,7 +210,7 @@ def announce_setup_if_needed() -> None:
     line = "=" * 66
     print(
         f"\n{line}\n"
-        "  Medical Concierge: no sign-in has been created yet.\n"
+        "  Conductor: no sign-in has been created yet.\n"
         "  Open the app in your browser to create one.\n"
         f"  If it asks for a setup code, enter:   {current_setup_code()}\n"
         f"{line}\n",

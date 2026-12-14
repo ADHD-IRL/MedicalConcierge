@@ -55,7 +55,7 @@ def prepare_storage() -> str:
 
 
 def _stop(message: str):
-    print(f"\n{_LINE}\n  Medical Concierge can't start:\n  {message}\n{_LINE}\n",
+    print(f"\n{_LINE}\n  Conductor can't start:\n  {message}\n{_LINE}\n",
           file=sys.stderr, flush=True)
     raise SystemExit(1)
 
@@ -97,7 +97,7 @@ class MigrationRefused(RuntimeError):
 def _source_version(db: Database) -> int:
     tables = set(db.tables())
     if not tables & set(TABLE_COLUMNS):
-        raise MigrationRefused(f"{describe_target(db.target)} has no Medical Concierge data.")
+        raise MigrationRefused(f"{describe_target(db.target)} has no Conductor data.")
     if "schema_meta" not in tables:
         return 1
     with db.connect() as conn:

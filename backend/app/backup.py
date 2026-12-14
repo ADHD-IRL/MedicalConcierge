@@ -134,7 +134,7 @@ def decrypt(blob: bytes, key: bytes) -> tuple[bytes, bytes]:
     """Returns (magic, plaintext)."""
     magic = blob[:len(MAGIC)]
     if magic not in (MAGIC, MAGIC2):
-        raise BackupError("Not a Medical Concierge backup file.")
+        raise BackupError("Not a Conductor backup file.")
     nonce, body = blob[len(magic):len(magic) + 12], blob[len(magic) + 12:]
     try:
         plain = AESGCM(key).decrypt(nonce, body, magic)

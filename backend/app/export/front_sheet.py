@@ -196,7 +196,7 @@ def render_front_sheet(w, d: FrontSheetData, margin: float, text_w: float) -> No
         who.append(p.full_name)
     if p.date_of_birth:
         who.append(f"DOB {p.date_of_birth}")
-    who.append(f"Prepared {date.today().isoformat()} by the patient using Medical Concierge")
+    who.append(f"Prepared {date.today().isoformat()} by the patient using Conductor")
     w.text("  -  ".join(who), size=9.5, color=_GRAY, gap=1)
     care = [x for x in (f"Primary clinician: {p.primary_clinician}" if p.primary_clinician else "",
                         f"Pharmacy: {p.pharmacy}" if p.pharmacy else "") if x]

@@ -252,7 +252,7 @@ def test_main_page_sends_you_to_sign_in_first(db):
 
     sign_in(client)
     page = client.get("/")
-    assert page.status_code == 200 and "Medical Concierge" in page.text
+    assert page.status_code == 200 and "Conductor" in page.text
 
 
 def test_health_stays_open_for_the_container_healthcheck(db):

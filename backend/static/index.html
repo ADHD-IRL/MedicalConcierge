@@ -8,11 +8,11 @@
 <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
 <meta name="theme-color" content="#10151c" media="(prefers-color-scheme: dark)" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Concierge" />
+<meta name="apple-mobile-web-app-title" content="Conductor" />
 <link rel="apple-touch-icon" href="/icons/app-180.png" />
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/app-32.png" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-<title>Medical Concierge</title>
+<title>Conductor</title>
 <style>
   :root {
     --bg: #f6f7f9;
@@ -1159,7 +1159,7 @@
 
     <div class="splash-hero">
       <div class="logo">&#9877;</div>
-      <h2 id="splashTitle">Welcome to Medical Concierge</h2>
+      <h2 id="splashTitle">Welcome to Conductor</h2>
     </div>
     <p class="splash-lede">
       When several doctors each see only part of the picture, things get missed &mdash;
@@ -1251,7 +1251,7 @@
 <header>
   <div class="logo">&#9877;</div>
   <div>
-    <h1>Medical Concierge</h1>
+    <h1>Conductor</h1>
     <div class="sub">Your personal medication &amp; supplement record</div>
   </div>
   <div class="spacer"></div>
@@ -2425,7 +2425,7 @@ async function loadPeople() {
   $('personName').textContent = me.name;
   $('personAvatar').textContent = me.name.trim().charAt(0).toUpperCase() || '?';
   $('personAvatar').style.background = personColor(me.id);
-  document.title = (peopleList.length > 1 ? me.name + ' — ' : '') + 'Medical Concierge';
+  document.title = (peopleList.length > 1 ? me.name + ' — ' : '') + 'Conductor';
   $('personMenu').innerHTML =
     '<div class="pm-note">Whose record</div>' +
     peopleList.map(p => '<button data-person="' + esc(p.id) + '"' + (p.id === activePerson ? ' aria-current="true"' : '') + '>' +

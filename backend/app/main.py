@@ -40,7 +40,7 @@ async def lifespan(_app: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="Medical Concierge", lifespan=lifespan)
+app = FastAPI(title="Conductor", lifespan=lifespan)
 
 # Every request passes the sign-in and cross-site checks first. See
 # app/auth/guard.py for the rules.

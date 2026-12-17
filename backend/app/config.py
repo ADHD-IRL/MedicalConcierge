@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     # Encrypted automatic backups (app/backup.py). Empty dir = OneDrive
     # "Medical Concierge backups" when OneDrive exists, else ./backups.
     backup_key: str = ""
+    # Or read it from a file (a Docker secret), as DATA_KEY_FILE does. Set one.
+    backup_key_file: str = ""
     backup_dir: str = ""
     backup_keep: int = 30
     backup_interval_hours: int = 24

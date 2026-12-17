@@ -83,8 +83,29 @@ def backup_dir() -> Path:
     return Path(configured).expanduser() if configured else default_dir()
 
 
+def key_set() -> bool:
+    """A key is configured (BACKUP_KEY or BACKUP_KEY_FILE), valid or not."""
+    s = get_settings()
+    return bool(s.backup_key.strip() or s.backup_key_file.strip())
+
+
+def _configured_key_text() -> str:
+    s = get_settings()
+    if s.backup_key.strip() and s.backup_key_file.strip():
+        raise BackupError("Both BACKUP_KEY and BACKUP_KEY_FILE are set. Set one.")
+    path = s.backup_key_file.strip()
+    if path:
+        try:
+            return Path(path).expanduser().read_text(encoding="utf-8")
+        except OSError as exc:
+            raise BackupError(
+                f"BACKUP_KEY_FILE points at {path}, which can't be read ({exc.strerror})."
+            ) from None
+    return s.backup_key
+
+
 def _key(raw: str | None = None) -> bytes:
-    raw = (raw if raw is not None else get_settings().backup_key).strip()
+    raw = (raw if raw is not None else _configured_key_text()).strip()
     if not raw:
         raise BackupError("No BACKUP_KEY set. Run: python -m app.backup init")
     try:
@@ -265,6 +286,9 @@ def _init() -> int:
     if reason is not None:
         print(f"Error: {reason}")
         return 1
+    if get_settings().backup_key_file.strip():
+        print("BACKUP_KEY_FILE is set, so the key comes from that file. Nothing to create.")
+        return 0
     text = _ENV_FILE.read_text(encoding="utf-8") if _ENV_FILE.exists() else ""
     for line in text.splitlines():
         if line.strip().startswith("BACKUP_KEY=") and line.split("=", 1)[1].strip():

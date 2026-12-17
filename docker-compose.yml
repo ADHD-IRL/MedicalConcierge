@@ -134,6 +134,7 @@ services:
       MC_TLS: tailscale
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy/conductor-site.caddy:/etc/caddy/conductor-site.caddy:ro
       - ./deploy/proxy-run.sh:/etc/caddy/proxy-run.sh:ro
       - caddy-data:/data
       - caddy-config:/config
@@ -158,6 +159,7 @@ services:
       MC_TLS: internal
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./deploy/caddy/conductor-site.caddy:/etc/caddy/conductor-site.caddy:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:

@@ -27,7 +27,7 @@ services:
       retries: 30
 
   tests:
-    image: python:3.11-slim
+    image: python:3.12-slim
     depends_on:
       test-db:
         condition: service_healthy

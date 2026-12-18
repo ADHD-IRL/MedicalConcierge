@@ -32,7 +32,7 @@ from app.schemas import (
     SymptomReport,
 )
 
-EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "prescriber", "status")
+EDITABLE_FIELDS = ("name", "dosage", "frequency", "notes", "purpose", "prescriber", "status")
 _COMPARED_FIELDS = ("name", "dosage", "frequency", "status", "notes")
 
 

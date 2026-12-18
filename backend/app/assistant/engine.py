@@ -85,14 +85,17 @@ _RESPONSE_SCHEMA = {
                     },
                     "payload": {
                         "type": "object",
-                        "description": "add_item: kind/name/dosage/frequency. update_item: any of "
-                        "dosage/frequency/notes. stop_item: empty. answer_observation: answer.",
+                        "description": "add_item: kind/name/dosage/frequency/purpose. update_item: any of "
+                        "dosage/frequency/notes/purpose (purpose = what it's taken for, only "
+                        "when the person said so). stop_item: empty. "
+                        "answer_observation: answer.",
                         "properties": {
                             "kind": {"type": "string"},
                             "name": {"type": "string"},
                             "dosage": {"type": "string"},
                             "frequency": {"type": "string"},
                             "notes": {"type": "string"},
+                            "purpose": {"type": "string"},
                             "answer": {"type": "string"},
                         },
                         "additionalProperties": False,

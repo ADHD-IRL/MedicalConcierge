@@ -356,7 +356,8 @@
     background: var(--surface); color: var(--text); font-size: .84rem; width: 100%;
   }
   .ml-edit .full { grid-column: 1 / -1; }
-  .ml-add { display: grid; grid-template-columns: 110px 1fr 110px 130px 150px auto; gap: .5rem; margin-top: .8rem; }
+  .ml-add { display: grid; grid-template-columns: 110px 2fr 1fr 1fr; gap: .5rem; margin-top: .8rem; }
+  .ml-add #addFor { grid-column: 1 / 3; }
   @media (max-width: 700px) { .ml-add { grid-template-columns: 1fr 1fr; } }
   .ml-history {
     margin-top: .55rem; border-top: 1px dashed var(--border); padding-top: .5rem;
@@ -1454,6 +1455,7 @@
         <datalist id="addNameList"></datalist>
         <input id="addDose" placeholder="Dose (e.g. 500 mg)" />
         <input id="addFreq" placeholder="How often" />
+        <input id="addFor" placeholder="What it's for (optional)" maxlength="160" />
         <input id="addBy" placeholder="Prescribed by (optional)" maxlength="160" />
         <button class="btn mini" id="addBtn">Add</button>
       </div>
@@ -3318,6 +3320,7 @@ function renderMedList() {
       '<button class="ml-row" aria-expanded="' + open + '" onclick="toggleRow(\'' + i.id + '\')">' +
         '<span class="ml-row-main"><span class="ml-name">' + esc(name) + '</span>' + tags +
         (meta ? '<div class="ml-meta">' + meta + '</div>' : '') +
+        (i.purpose ? '<div class="ml-meta ml-for">For ' + esc(i.purpose) + '</div>' : '') +
         (mlWho[i.id] ? '<div class="ml-meta">Prescribed by ' + esc(mlWho[i.id]) + '</div>' : '') +
         (i.notes ? '<div class="ml-meta">' + esc(i.notes) + '</div>' : '') +
         '</span><span class="chev" aria-hidden="true">&#8250;</span></button>';
@@ -3326,6 +3329,7 @@ function renderMedList() {
       html += '<div class="ml-edit">' +
         '<input id="ed-dosage" placeholder="Dose" value="' + esc(i.dosage || '') + '" />' +
         '<input id="ed-frequency" placeholder="How often" value="' + esc(i.frequency || '') + '" />' +
+        '<input id="ed-purpose" class="full" maxlength="160" placeholder="What it\'s for (e.g. blood pressure)" value="' + esc(i.purpose || '') + '" />' +
         '<input id="ed-prescriber" class="full" placeholder="Prescribed by (e.g. Dr. Chen)" value="' + esc(i.prescriber || mlWho[i.id] || '') + '" />' +
         '<input id="ed-notes" class="full" placeholder="Notes (e.g. \'per Dr. Chen 7/3\')" value="' + esc(i.notes || '') + '" />' +
         '<button class="btn mini" onclick="saveEdit(\'' + i.id + '\')">Save</button>' +
@@ -3367,6 +3371,8 @@ window.saveEdit = async (id) => {
     dosage: document.getElementById('ed-dosage').value || null,
     frequency: document.getElementById('ed-frequency').value || null,
     notes: document.getElementById('ed-notes').value || null,
+    // Sent even when empty, so clearing the box clears it.
+    purpose: document.getElementById('ed-purpose').value.trim(),
   };
   const who = document.getElementById('ed-prescriber').value.trim();
   const item = mlItems.find(x => x.id === id) || {};
@@ -3415,11 +3421,12 @@ $('addBtn').addEventListener('click', async () => {
       body: JSON.stringify({
         kind: $('addKind').value, name,
         dosage: $('addDose').value || null, frequency: $('addFreq').value || null,
+        purpose: $('addFor').value.trim() || null,
         prescriber: $('addBy').value.trim() || null,
       }),
     });
     if (!res.ok) throw new Error((await res.json()).detail || res.statusText);
-    $('addName').value = ''; $('addDose').value = ''; $('addFreq').value = ''; $('addBy').value = '';
+    $('addName').value = ''; $('addDose').value = ''; $('addFreq').value = ''; $('addFor').value = ''; $('addBy').value = '';
     $('addStatus').textContent = 'Added.';
     await loadMedList(); loadFindings();
   } catch (e) {

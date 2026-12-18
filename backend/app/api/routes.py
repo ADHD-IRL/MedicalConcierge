@@ -405,11 +405,14 @@ def _apply_action(store: MedListStore, action) -> str:
             dosage=payload.get("dosage"),
             frequency=payload.get("frequency"),
             notes=payload.get("notes"),
+            purpose=(payload.get("purpose") or "").strip()[:160] or None,
         ))
         return f"Added {item.name} to your list."
 
     if action.kind is ActionKind.update_item:
         fields = {k: v for k, v in action.payload.items() if k in EDITABLE_FIELDS}
+        if isinstance(fields.get("purpose"), str):
+            fields["purpose"] = fields["purpose"].strip()[:160]
         if not fields:
             raise HTTPException(status_code=400, detail="Nothing to change in that update.")
         item = store.update_item(action.target_id, fields)
@@ -686,6 +689,7 @@ class NewItemRequest(BaseModel):
     dosage: str | None = None
     frequency: str | None = None
     notes: str | None = None
+    purpose: str | None = Field(None, max_length=160)
     prescriber: str | None = Field(None, max_length=160)
 
 
@@ -694,6 +698,7 @@ class ItemUpdateRequest(BaseModel):
     dosage: str | None = None
     frequency: str | None = None
     notes: str | None = None
+    purpose: str | None = Field(None, max_length=160)
     prescriber: str | None = Field(None, max_length=160)
     status: str | None = Field(None, pattern="^(active|stopped)$")
 
@@ -750,6 +755,7 @@ async def add_list_item(body: NewItemRequest):
         dosage=body.dosage,
         frequency=body.frequency,
         notes=body.notes,
+        purpose=(body.purpose or "").strip() or None,
         prescriber=(body.prescriber or "").strip() or None,
     )
     get_list_store().add_item(item)

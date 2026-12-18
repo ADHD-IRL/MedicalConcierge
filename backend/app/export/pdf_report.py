@@ -332,6 +332,8 @@ def _item_block(w: _Writer, item: MedListItem) -> None:
     details = " / ".join(p for p in (item.dosage, item.frequency) if p)
     if details:
         w.text(details, size=9.5, gap=1)
+    if item.purpose:
+        w.text(f"Taken for: {item.purpose}", size=9.5, gap=1)
     bits = [item.kind.value]
     if item.canonical_name and item.name.lower() != item.canonical_name.lower():
         bits.append(f'entered as "{item.name}"')
@@ -508,7 +510,8 @@ def build_panel_pdf(
     active = [i for i in items if i.status == ItemStatus.active]
     for item in active:
         detail = " ".join(p for p in (item.dosage, item.frequency) if p)
-        w.text(f"- {item.canonical_name or item.name}" + (f"  {detail}" if detail else ""),
+        w.text(f"- {item.canonical_name or item.name}" + (f"  {detail}" if detail else "")
+               + (f"  (for {item.purpose})" if item.purpose else ""),
                size=9.5, gap=2)
     if not active:
         w.text("(the list was empty)", size=9.5, color=_GRAY, gap=2)

@@ -29,6 +29,8 @@ def _item_line(item) -> str:
         bits.append(f"ingredient: {item.ingredient_name}")
     if item.status == ItemStatus.stopped:
         bits.append("** STOPPED **")
+    if item.purpose:
+        bits.append(f"taken for (per the person): {item.purpose}")
     if item.notes:
         bits.append(f"note: {item.notes}")
     return " ".join(bits)

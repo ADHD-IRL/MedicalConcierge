@@ -249,11 +249,12 @@ def render_front_sheet(w, d: FrontSheetData, margin: float, text_w: float) -> No
             if not flag and outside_reason(i, by_id, p, own):
                 flag = "Outside prescriber"
             name = _short_name(i) + (" (supplement)" if i.kind == RecordKind.supplement else "")
-            rows.append(([name, i.dosage or "-", i.frequency or "-",
+            rows.append(([name, i.dosage or "-", i.frequency or "-", i.purpose or "-",
                           _source_of(i, by_id, usual), flag],
                          _RED if flag else None))
         _table(w, margin, text_w,
-               [("Name", .33), ("Dose", .14), ("How often", .21), ("Source", .14), ("Flag", .18)],
+               [("Name", .25), ("Dose", .12), ("How often", .16), ("For", .17),
+                ("Source", .13), ("Flag", .17)],
                rows)
     else:
         w.text("No current medicines or supplements recorded.", size=9.5, color=_GRAY, indent=6)

@@ -167,6 +167,9 @@ class MedListItem(BaseModel):
     frequency: str | None = None
     status: ItemStatus = ItemStatus.active
     notes: str | None = None
+    purpose: str | None = Field(
+        None, description="What it's taken for, in the person's own words "
+        "(e.g. 'blood pressure'). Not checked against anything.")
     prescriber: str | None = Field(
         None, description="Who prescribed it, as the person entered it. Overrides the "
         "prescriber read off the source document.")

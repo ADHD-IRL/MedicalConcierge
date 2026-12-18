@@ -18,7 +18,11 @@ security headers, and hands the request to the app.
   for your MagicDNS name, so browsers trust it with no extra steps.
 
 Nothing is published on the host's own ports, so even a VPS with an open
-firewall has nothing to find. A `lan` profile (below) replaces the last two
+firewall has nothing to find.
+
+**Hosting a public beta for other people instead?** That is a different
+setup, one copy per tester behind a public HTTPS proxy: see
+`deploy/beta/README.md`. A `lan` profile (below) replaces the last two
 for a home network without Tailscale.
 
 ## One-time Tailscale setup
@@ -229,5 +233,6 @@ check with a HIPAA attorney before you do. What would change then:
 - **App stopped answering after Tailscale restarted:** the proxy notices
   within about a minute and restarts itself (`deploy/proxy-run.sh`). If you
   can't wait, run `docker compose restart proxy`.
-- **Caddyfile changes:** the admin API is off, so apply them with
-  `docker compose restart proxy`.
+- **Caddyfile changes:** the security headers and proxy settings live in
+  `deploy/caddy/conductor-site.caddy`, shared with the beta setup. The
+  admin API is off, so apply changes with `docker compose restart proxy`.

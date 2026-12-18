@@ -1,0 +1,66 @@
+# What every Conductor site gets: the upload limit, compression, security
+# headers and the proxy to the app. Imported inside a site block, with the
+# app's address as the one argument:
+#
+#     import /etc/caddy/conductor-site.caddy app:8000
+#
+# Used by deploy/Caddyfile (private: Tailscale or home network) and by each
+# tester's site in deploy/beta/sites/ (public beta). One copy, so the two
+# setups can't drift apart on security headers.
+
+# Uploads are capped at 30 MB by the app; leave room for form overhead.
+request_body {
+	max_size 32MB
+}
+
+# Compress pages and JSON only. The panel and assistant stream their
+# progress as text/event-stream, which must pass through unbuffered.
+encode {
+	zstd
+	gzip
+	match {
+		header Content-Type text/html*
+		header Content-Type text/css*
+		header Content-Type text/plain*
+		header Content-Type application/json*
+		header Content-Type application/javascript*
+	}
+}
+
+# Security headers. "defer" applies them after the app answers, so they
+# replace the app's own copies rather than sitting beside them.
+header {
+	defer
+	-Server
+	-Via
+	Strict-Transport-Security "max-age=31536000"
+	X-Content-Type-Options "nosniff"
+	X-Frame-Options "DENY"
+	Referrer-Policy "no-referrer"
+	Cross-Origin-Opener-Policy "same-origin"
+	Cross-Origin-Resource-Policy "same-origin"
+	Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()"
+	X-Robots-Tag "noindex, nofollow"
+	# Health records should never sit in a browser or proxy cache.
+	Cache-Control "no-store"
+}
+
+# The app's pages use inline scripts and styles, so 'unsafe-inline' is
+# needed for now; everything else is locked to this site. Moving the
+# scripts into files would allow dropping it (see deploy/README.md).
+@app not path /docs /docs/* /redoc /redoc/*
+header @app {
+	defer
+	Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+}
+
+# The API docs pages (sign-in required) load their viewer from jsDelivr.
+@apidocs path /docs /docs/* /redoc /redoc/*
+header @apidocs {
+	defer
+	Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; worker-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+}
+
+# Caddy passes the browser's Host through unchanged and sets
+# X-Forwarded-Proto: https, which the app's sign-in checks rely on.
+reverse_proxy {args[0]}

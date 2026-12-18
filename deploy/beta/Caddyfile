@@ -1,0 +1,20 @@
+# The public beta's one front door. Each tester's copy of Conductor has its
+# own site file in ./sites/, written by add-tester.py:
+#
+#     k7m2q8xa.beta.example.com {
+#         import /etc/caddy/conductor-site.caddy conductor-k7m2q8xa:8000
+#     }
+#
+# Caddy gets a Let's Encrypt certificate for each address on first visit,
+# and renews it on its own. Ports 80 and 443 must be open to the internet
+# for that to work.
+#
+# After adding or removing a tester, load the change without a restart:
+#     docker compose -f deploy/beta/proxy.yml exec proxy caddy reload --config /etc/caddy/Caddyfile
+{
+	# Let's Encrypt writes here about certificate problems.
+	email {$ACME_EMAIL}
+}
+
+# No sites yet is fine: Caddy starts and serves nothing until a tester exists.
+import /etc/caddy/sites/*.caddy

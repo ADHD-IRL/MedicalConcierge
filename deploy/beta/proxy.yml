@@ -1,0 +1,42 @@
+# The public beta's proxy: Caddy on ports 80 and 443, in front of every
+# tester's copy. Start it once, before adding testers:
+#
+#     docker compose -f deploy/beta/proxy.yml up -d
+#
+# Reads ACME_EMAIL from deploy/beta/.env (copy .env.example). It also makes
+# the "conductor-beta" network that each tester's copy joins.
+name: conductor-beta-proxy
+
+services:
+  proxy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in deploy/beta/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../caddy/conductor-site.caddy:/etc/caddy/conductor-site.caddy:ro
+      - ./sites:/etc/caddy/sites:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      beta:
+        # Fixed, so each app can trust visitor addresses forwarded from this
+        # one container and no other (FORWARDED_ALLOW_IPS in app.yml).
+        ipv4_address: 172.30.0.2
+
+networks:
+  beta:
+    name: conductor-beta
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  # Certificates and Let's Encrypt account. Keep it: deleting it means new
+  # certificates for everyone, and Let's Encrypt limits how many you can get.
+  caddy-data:
+  caddy-config:

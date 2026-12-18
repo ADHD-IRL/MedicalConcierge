@@ -27,11 +27,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 3.11 is what backend/Dockerfile ships, so it is what actually runs in
-        # production. 3.13 is what Start-MedicalConcierge.bat is likely to pick
+        # 3.12 is what backend/Dockerfile ships, so it is what actually runs in
+        # production (and what the Windows setup uses today). 3.13 is what Start-MedicalConcierge.bat is likely to pick
         # up from a current python.org installer, so a Windows user runs that.
         # Both are supported, so both are tested.
-        python-version: ["3.11", "3.13"]
+        python-version: ["3.12", "3.13"]
 
     steps:
       - uses: actions/checkout@v4
@@ -80,8 +80,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           # One version is enough here: this job is about the SQL dialect,
-          # not the interpreter, and 3.11 is what backend/Dockerfile ships.
-          python-version: "3.11"
+          # not the interpreter, and 3.12 is what backend/Dockerfile ships.
+          python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements-dev.txt
 
@@ -115,3 +115,53 @@ jobs:
           # the TLS test tolerates unless TEST_EXPECT_TLS is set.
           TEST_DATABASE_URL: postgresql://medconcierge@127.0.0.1:5432/medconcierge_test
         run: python -m pytest -q
+
+  # The proxy and Compose files can't be checked by pytest: this runs the real
+  # Caddy and Docker Compose against them, so a typo fails here and not on the
+  # server. Covers the private setup and the public beta (deploy/beta/).
+  deploy-config:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Private setup - Compose file
+        run: |
+          cp .env.example .env
+          mkdir -p secrets && touch secrets/db_password secrets/data_key
+          echo "ANTHROPIC_API_KEY=placeholder" > backend/.env
+          docker compose config --quiet
+          COMPOSE_PROFILES=lan docker compose config --quiet
+
+      - name: Private setup - Caddyfile
+        run: |
+          for tls in tailscale internal; do
+            docker run --rm -e MC_DOMAIN=homebox.example.ts.net -e MC_TLS=$tls \
+              -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+              -v "$PWD/deploy/caddy/conductor-site.caddy:/etc/caddy/conductor-site.caddy:ro" \
+              caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          done
+
+      - name: Beta - add a tester, then check Compose and Caddy
+        run: |
+          cp deploy/beta/.env.example deploy/beta/.env
+          cp deploy/beta/app-shared.env.example deploy/beta/app-shared.env
+          # No testers yet: the proxy must still start.
+          docker run --rm -e ACME_EMAIL=ops@example.com \
+            -v "$PWD/deploy/beta/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy/conductor-site.caddy:/etc/caddy/conductor-site.caddy:ro" \
+            -v "$PWD/deploy/beta/sites:/etc/caddy/sites:ro" \
+            caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          python3 deploy/beta/add-tester.py --domain beta.example.com | tee add.log
+          id=$(sed -n 's/^Tester id: //p' add.log)
+          test -n "$id"
+          docker run --rm -e ACME_EMAIL=ops@example.com \
+            -v "$PWD/deploy/beta/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy/conductor-site.caddy:/etc/caddy/conductor-site.caddy:ro" \
+            -v "$PWD/deploy/beta/sites:/etc/caddy/sites:ro" \
+            caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker compose -f deploy/beta/proxy.yml config --quiet
+          docker compose -p "t-$id" -f deploy/beta/app.yml --env-file "testers/$id/env" config --quiet
+
+      - name: Beta - backup script
+        run: shellcheck deploy/beta/offsite-backup.sh

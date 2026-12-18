@@ -8,7 +8,6 @@ from fastapi.staticfiles import StaticFiles
 
 from app import backup
 from app.api.routes import router
-from app.config import get_settings
 from app.people import PersonContext
 from app.auth.guard import AuthGuard, announce_setup_if_needed
 from app.auth.routes import router as auth_router
@@ -29,7 +28,7 @@ async def lifespan(_app: FastAPI):
     if unsupported is not None:
         # Don't send a Postgres deployment off to set up a SQLite backup.
         logging.getLogger("medconcierge.backup").warning("Backups are OFF: %s", unsupported)
-    elif get_settings().backup_key:
+    elif backup.key_set():
         task = asyncio.create_task(backup.scheduler(stop))
     else:
         logging.getLogger("medconcierge.backup").warning(
